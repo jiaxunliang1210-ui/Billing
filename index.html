@@ -361,7 +361,7 @@ html,body{-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adj
 <div id="toast"></div>
 <script>
 /* ================= 设定 ================= */
-const APP_VER="2026-12-09b";
+const APP_VER="2026-12-09c";
 const SUPABASE_URL="https://pbxywtiisudjeudhudyl.supabase.co";
 const SUPABASE_KEY="sb_publishable_GFZ4RGuXk5VCaVw8npVVSg_KF6frnpv";
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -751,6 +751,76 @@ async function doOCR(input){const file=input.files&&input.files[0];if(input)inpu
   f._doOcrMsg=`<span class="tag warn">${L(`读出 ${filled.length} 格（黄色），请核对`,`${filled.length} filled - check`)}</span> <span class="tag bad">OCR</span>${r.cust?"":` · <span class="tag warn">${L("客户认不出，请选","Customer not recognised")}</span>`}`;
   render();setTimeout(()=>{for(const k of f._fillK||[]){const el=document.querySelector(`.grid [name="${k}"]`);if(el)el.classList.add("pdfFill")}},0);
 }
+/* ===== 批量导入 DO（试）===== */
+let DIMP=null;
+function csvLine(l){const out=[];let cur="",q=false;for(let i=0;i<l.length;i++){const ch=l[i];if(q){if(ch==='"'){if(l[i+1]==='"'){cur+='"';i++}else q=false}else cur+=ch}else{if(ch==='"')q=true;else if(ch===","){out.push(cur);cur=""}else cur+=ch}}out.push(cur);return out}
+function impField(h){const t=(h||"").trim();
+  if(/DO\s*号|DO\s*NO|^DONO/i.test(t))return"do_no";
+  if(/日期|DATE/i.test(t))return"date";
+  if(/客户|CUSTOMER/i.test(t))return"cust";
+  if(/车|PLATE|VEHICLE/i.test(t))return"plate";
+  if(/时间.*FROM|TIME.*FROM/i.test(t))return"tfrom";
+  if(/时间.*TO|TIME.*TO/i.test(t))return"tto";
+  if(/描述|物料|WORK|DESC/i.test(t))return"desc";
+  if(/公司|COMPANY/i.test(t))return"company";
+  if(/^FROM$|地点.*FROM|起/i.test(t))return"from";
+  if(/^TO$|地点.*TO|目的|到/i.test(t))return"to";
+  return null}
+function matchCustName(name){const N=" "+normCo(name)+" ";let id="",bl=0;
+  for(const c of S.d.customers){if(c.company&&c.company!==S.company)continue;const n=normCo(c.name);if(n.length<4)continue;if(N.includes(" "+n+" ")&&n.length>bl){bl=n.length;id=c.id}}
+  if(!id)for(const c of S.d.customers){if(c.company&&c.company!==S.company)continue;const w=normCo(c.name).split(" ").filter(x=>x.length>3&&!/^(PTE|LTD|PRIVATE|LIMITED|CONSTRUCTION|ENGINEERING|SERVICES|COMPANY|AND)$/.test(x));if(w.length&&w.every(x=>N.includes(" "+x+" "))&&w.join("").length>bl){bl=w.join("").length;id=c.id}}
+  return id}
+function impService(desc){const names=svcNames(),u=(desc||"").toUpperCase(),pick=re=>names.find(n=>re.test(n.toUpperCase()));
+  const s=/CRANE/.test(u)?pick(/CRANE/):/TIPPER|SAND|EARTH|HARDCORE|DISPOSAL/.test(u)?pick(/TIPPER/):/VMS/.test(u)?pick(/VMS/):/TMA/.test(u)?pick(/TMA/):null;
+  return s||names[0]||"TMA"}
+function impPlate(raw){const tk=String(raw||"").toUpperCase().replace(/[^A-Z0-9]/g,"");if(tk.length<3)return raw||"";
+  const known=S.d.vehicles.map(v=>({raw:v.plate,k:String(v.plate||"").toUpperCase().replace(/[^A-Z0-9]/g,"")}));
+  const hit=known.find(v=>v.k===tk)||known.find(v=>v.k&&(v.k.includes(tk)||tk.includes(v.k))&&Math.abs(v.k.length-tk.length)<=1);
+  return hit?hit.raw:(raw||"")}
+function doImport(){const ov=document.createElement("div");ov.id="doImpOv";
+  ov.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9998;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:14px";
+  ov.innerHTML=`<div style="background:var(--card,#fff);color:inherit;max-width:920px;width:100%;border-radius:12px;padding:14px" onclick="event.stopPropagation()">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><h3 style="margin:0;flex:1">⬆ ${L("批量导入 DO（试）","Bulk import DO (beta)")}</h3><button class="btn sec sm" onclick="document.getElementById('doImpOv').remove()">✕</button></div>
+    <p class="mute" style="font-size:13px;margin:.2em 0">${L("在「工具箱 → 拍照读字」读好 6-8 张 → 复制全部 / 下载 CSV → 贴下面或选文件 → 预览 → 确定导入。","Read 6-8 DOs in the toolbox, copy or download CSV, paste below, preview, import.")}</p>
+    <textarea id="doImpTxt" style="width:100%;height:110px;font:13px monospace;border:1px solid var(--line,#ccc);border-radius:8px;padding:8px;background:var(--bg,#fff);color:inherit" placeholder="${L("贴上工具箱复制的内容…","Paste here...")}"></textarea>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><label class="btn sec sm file">📄 ${L("选 CSV","Pick CSV")}<input type="file" hidden accept=".csv,text/csv,text/plain" onchange="doImpFile(this)"></label><button class="btn sec" onclick="doImpParse()">${L("解析预览","Preview")}</button><button class="btn" id="doImpGoBtn" onclick="doImpGo()" disabled>${L("确定导入","Import")}</button></div>
+    <div id="doImpPrev" style="font-size:13px"></div></div>`;
+  ov.onclick=()=>ov.remove();document.body.appendChild(ov)}
+function doImpFile(input){const f=input.files&&input.files[0];input.value="";if(!f)return;const r=new FileReader();r.onload=()=>{const t=document.getElementById("doImpTxt");if(t)t.value=String(r.result||"");doImpParse()};r.readAsText(f)}
+function doImpParse(){const raw=(document.getElementById("doImpTxt")?.value||"").replace(/^﻿/,"").trim(),prev=document.getElementById("doImpPrev");
+  if(!raw){prev.innerHTML=`<span class="tag warn">${L("先贴内容","Paste first")}</span>`;return}
+  const L0=raw.split(/\r?\n/).filter(x=>x.trim());if(L0.length<2){prev.innerHTML=`<span class="tag warn">${L("至少要有表头 + 一行","Need header + rows")}</span>`;return}
+  const tab=L0[0].includes("\t"),split=l=>tab?l.split("\t"):csvLine(l),hs=split(L0[0]).map(x=>x.trim()),map=hs.map(impField);
+  if(!map.includes("do_no")&&!map.includes("date")){prev.innerHTML=`<span class="tag warn">${L("看不懂表头，请用工具箱「复制全部」或下载 CSV","Unrecognised header")}</span>`;return}
+  const rows=L0.slice(1).map(split).map(cells=>{const o={};map.forEach((k,i)=>{if(k)o[k]=(cells[i]||"").trim()});
+    return{do_no:(o.do_no||"").replace(/[^0-9A-Za-z\-\/]/g,"").trim(),date:o.date?(dateIn2(o.date)||""):"",custRaw:o.cust||"",customer_id:o.cust?matchCustName(o.cust):"",service:impService(o.desc||""),plate:impPlate(o.plate||""),tfrom:normTime(o.tfrom||""),tto:normTime(o.tto||""),from:o.from||"",to:o.to||"",desc:o.desc||""}});
+  DIMP={rows};
+  const exist=new Set(S.d.delivery_orders.filter(d=>d.company===S.company).map(d=>String(d.do_no).trim()));let okc=0;
+  const trs=rows.map(r=>{const dn=String(r.do_no).trim(),dup=exist.has(dn),noDo=!dn;if(!dup&&!noDo)okc++;
+    const stat=noDo?`<span class="tag bad">${L("没号","No no")}</span>`:dup?`<span class="tag warn">${L("已存在","Dup")}</span>`:!r.customer_id?`<span class="tag warn">${L("客户?","Cust?")}</span>`:`<span class="tag ok">✓</span>`;
+    return `<tr><td>${esc(r.do_no)}</td><td>${esc(r.date)}</td><td>${r.customer_id?esc(custName(r.customer_id)):`<span class="mute">${esc(r.custRaw)}</span>`}</td><td>${esc(r.plate)}</td><td>${esc(r.service)}</td><td>${esc(r.tfrom)}${r.tto?"-"+esc(r.tto):""}</td><td>${stat}</td></tr>`}).join("");
+  prev.innerHTML=`<p class="mute" style="margin:.4em 0">${L(`解析 ${rows.length} 行，可导入 ${okc} 张（重复自动跳过；客户? 会先空着，建完自己选）`,`${rows.length} rows, ${okc} importable`)}</p>
+    <div style="overflow:auto;max-height:44vh;border:1px solid var(--line,#ccc);border-radius:8px"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th>DO</th><th>日期</th><th>客户</th><th>车</th><th>Service</th><th>时间</th><th></th></tr></thead><tbody>${trs}</tbody></table></div>`;
+  const gb=document.getElementById("doImpGoBtn");if(gb)gb.disabled=okc===0}
+function impRow(g){const row={company:S.company,do_date:g.do_date,customer_id:g.customer_id||null,project:null,service:g.service,shift:g.shift,plate:g.plate||null,
+    do_no:String(g.do_no).trim(),customer_po:null,start_time:g.start_time||null,end_time:g.end_time||null,from_loc:g.from_loc||null,to_loc:g.to_loc||null,
+    description:g.description||null,actual_hours:g.actual_hours,billable_hours:g.billable_hours,hours_overridden:!!g.hours_overridden,rate:g.rate,surcharge:Number(g.surcharge)||0,amount:g.amount,remark:null};
+  if(cSvc(g.service))Object.assign(row,{units:Number(g.units)>0?Number(g.units):1,end_date:svcKind(svcDef(g.service))==="rent"?(g.end_date||g.do_date):null,start_time:null,end_time:null,shift:null});
+  if(isL3())Object.assign(row,{driver:null,lifting_sup:g.service==="Lorry Crane"?!!g.lifting_sup:null,hourly:g.hourly!==false,loads:null,record_only:false});
+  return row}
+async function doImpGo(){if(!DIMP||!DIMP.rows.length)return;const btn=document.getElementById("doImpGoBtn");if(btn)btn.disabled=true;
+  const co=S.company,rows=DIMP.rows.filter(r=>String(r.do_no||"").trim());
+  const nos=[...new Set(rows.map(r=>String(r.do_no).trim()))],exist=new Set();
+  try{const{data}=await sb.from("delivery_orders").select("do_no").eq("company",co).in("do_no",nos);(data||[]).forEach(x=>exist.add(String(x.do_no).trim()))}catch(e){}
+  const ins=[],skip=[];
+  for(const r of rows){const dn=String(r.do_no).trim();if(exist.has(dn)){skip.push(dn);continue}
+    const g=blankDO();Object.assign(g,{do_date:r.date||today(),customer_id:r.customer_id||"",service:r.service,plate:r.plate||"",do_no:dn,start_time:r.tfrom||"",end_time:r.tto||"",from_loc:r.from||"",to_loc:r.to||"",description:r.desc||""});
+    try{recompute(g)}catch(e){}ins.push(impRow(g));exist.add(dn)}
+  if(!ins.length){document.getElementById("doImpPrev").innerHTML=`<span class="tag warn">${L("没有可导入的（都重复或没号）","Nothing to import")}</span>`;if(btn)btn.disabled=false;return}
+  let ok=0,err="";for(let i=0;i<ins.length;i+=100){const{error}=await sb.from("delivery_orders").insert(ins.slice(i,i+100));if(error){err=error.message;break}ok+=Math.min(100,ins.length-i)}
+  await loadDO();S.lastSync=new Date();document.getElementById("doImpOv")?.remove();render();
+  toast(err?(L("导入出错：","Import error: ")+err):L(`导入 ${ok} 张${skip.length?`，跳过 ${skip.length} 张重复`:""}`,`Imported ${ok}${skip.length?", skipped "+skip.length+" dup":""}`))}
+
 function doInput(e){
   const el=e.target,f=S.doForm;if(!el.name)return;S.dirty=true;let v=el.value;
   if(el.name==="start_time"||el.name==="end_time"){if(e.type==="change"){v=normTime(v);el.value=v}f[el.name]=v.length>=3&&!v.includes(":")?normTime(v):v}
@@ -912,7 +982,7 @@ function doList(){
   const rows=doFiltered(),ovIds=monthOverlapIds(),l3=isL3();
   return `<section>${ovIds.size?`<div class="note" style="border-color:#d9534f">⚠ ${L(`这个月有 ${ovIds.size} 张 DO 同一辆车时间重叠（红色标记）。按「🚚 每车时间表」看。`,`${ovIds.size} DOs overlap on the same vehicle this month (marked red).`)}</div>`:""}<div class="filters"><label class="f">${L("月份","Month")}<input type="month" value="${S.month}" onchange="setMonth(this.value)"></label>
     <label class="chk"><input type="checkbox" ${S.unbilledOnly?"checked":""} onchange="S.unbilledOnly=this.checked;render()">${L("只看未开单","Unbilled only")}</label>
-    <button class="btn sec" onclick="exportDO()">⬇ Excel</button><button class="btn sec" onclick="photoGallery()">📷 ${L("照片核对","Photo check")}</button><button class="btn sec" onclick="vehicleTimeline()">🚚 ${L("每车时间表","Vehicle timeline")}</button><button class="btn sec" onclick="doGaps()">🔢 ${L("DO 断号","Missing DO nos")}</button></div>
+    <button class="btn sec" onclick="exportDO()">⬇ Excel</button><button class="btn sec" onclick="photoGallery()">📷 ${L("照片核对","Photo check")}</button><button class="btn sec" onclick="vehicleTimeline()">🚚 ${L("每车时间表","Vehicle timeline")}</button><button class="btn sec" onclick="doGaps()">🔢 ${L("DO 断号","Missing DO nos")}</button><button class="btn sec" onclick="doImport()">⬆ ${L("批量导入 DO（试）","Bulk import DO")}</button></div>
   ${doFilterBar()}${rows.length!==S.d.delivery_orders.length?`<p class="mute" style="margin:0 0 8px;font-size:13px">${L(`显示 ${rows.length} / ${S.d.delivery_orders.length} 张`,`Showing ${rows.length} of ${S.d.delivery_orders.length}`)}</p>`:""}
   ${(()=>{S.doSel=S.doSel||new Set();const ids=new Set(rows.map(d=>d.id));[...S.doSel].forEach(x=>{if(!S.d.delivery_orders.some(d=>d.id===x))S.doSel.delete(x)});const n=S.doSel.size;
     return n?`<div class="selbar" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px"><b>${L(`已选 ${n} 张 DO`,`${n} DOs selected`)}</b><span style="flex:1"></span>
