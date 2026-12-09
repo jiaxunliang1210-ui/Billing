@@ -361,7 +361,7 @@ html,body{-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adj
 <div id="toast"></div>
 <script>
 /* ================= 设定 ================= */
-const APP_VER="2026-12-09a";
+const APP_VER="2026-12-09b";
 const SUPABASE_URL="https://pbxywtiisudjeudhudyl.supabase.co";
 const SUPABASE_KEY="sb_publishable_GFZ4RGuXk5VCaVw8npVVSg_KF6frnpv";
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -653,6 +653,7 @@ function doView(){
   const projects=[...new Set([...S.d.delivery_orders,...S.d.invoices].map(d=>d.project).filter(Boolean))];
   const billed=f.invoice_id?invById(f.invoice_id):null;
   return `<section class="panel"><h2>${f.id?L("修改 DO","Edit DO"):L("新增 DO","New DO")}</h2>
+  <div class="actions" style="margin:-2px 0 8px"><label class="btn sec file">\ud83d\udcf7 ${L("拍照读字自动填","Scan photo → auto-fill")}<input type="file" hidden accept="image/*" capture="environment" onchange="doOCR(this)"></label> <span id="doOcrMsg" class="mute" style="font-size:13px">${f._doOcrMsg||""}</span></div>
   <div class="grid" oninput="doInput(event)" onchange="doInput(event)">
     ${fld("do_date",L("日期","Date"),f.do_date,"date")}
     <label class="f">${L("客户","Customer")}<select name="customer_id">${custOpts(f.customer_id)}</select></label>
@@ -702,6 +703,54 @@ function calcView(f){{const d=cSvc(f.service);if(d)return calcSvc(f,d)}if(isL3()
   ${f._otHours!=null?`<div>OT<b>${f._otHours} hr × $${money(f._otRate)}</b></div>`:""}
   ${shareOf(f)?`<div>${L("分摊","Share")}<b>${shareOf(f)}% → ${f._shHrs??"—"} hr</b></div><div>${L("全额","Full")}<b>${f._shFull!=null?"$"+money(f._shFull):"—"}</b></div>`:""}
   <div class="total">${L("金额","Amount")}<b>${f.amount!=null?"$"+money(f.amount):"—"}</b></div>`}
+async function redNumsFromFile(file){try{
+  const im=new Image();im.src=URL.createObjectURL(file);await new Promise((r,j)=>{im.onload=r;im.onerror=j});
+  const k=Math.min(2,2600/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement("canvas");
+  c.width=im.naturalWidth*k;c.height=im.naturalHeight*k;const x=c.getContext("2d");x.drawImage(im,0,0,c.width,c.height);
+  try{URL.revokeObjectURL(im.src)}catch(e){}
+  const idt=x.getImageData(0,0,c.width,c.height),d=idt.data;let red=0;
+  for(let j=0;j<d.length;j+=4){const r=d[j],g=d[j+1],b=d[j+2],on=r>140&&r-g>60&&r-b>60;if(on)red++;d[j]=d[j+1]=d[j+2]=on?0:255}
+  if(red<200)return [];x.putImageData(idt,0,0);
+  const txt=await withWorker(async w=>{await w.setParameters({tessedit_char_whitelist:"0123456789",tessedit_pageseg_mode:"11"});try{return (await w.recognize(c))?.data?.text||""}finally{await w.setParameters({tessedit_char_whitelist:"",tessedit_pageseg_mode:"3"})}});
+  return [...new Set((txt.match(/\d{4,7}/g)||[]).map(n=>String(+n)))];
+}catch(e){return []}}
+function parseDO(lines,red){const T=lines.join("\n"),U=T.toUpperCase();
+  let do_no="";if(red&&red.length){do_no=red.slice().sort((a,b)=>b.length-a.length)[0]}
+  if(!do_no){const m=U.match(/(?:DELIVERY ORDER|D\/N|DN|DO)\s*[:.#]?\s*(\d{4,7})/);if(m)do_no=String(+m[1])}
+  let date="";for(const l of lines){if(/date|日期/i.test(l)){const dd=dateIn2(l);if(dd){date=dd;break}}}
+  if(!date)for(const l of lines){const dd=dateIn2(l);if(dd){date=dd;break}}
+  let cust="",bl=0;const N=" "+normCo(T)+" ";
+  for(const c of S.d.customers){const n=normCo(c.name);if(n.length<4)continue;if(N.includes(" "+n+" ")&&n.length>bl){bl=n.length;cust=c.id}}
+  if(!cust){for(const c of S.d.customers){const w=normCo(c.name).split(" ").filter(x=>x.length>3&&!/^(PTE|LTD|PRIVATE|LIMITED|CONSTRUCTION|ENGINEERING|SERVICES|COMPANY|AND)$/.test(x));if(w.length&&w.every(x=>N.includes(" "+x+" "))&&w.join("").length>bl){bl=w.join("").length;cust=c.id}}}
+  let plate="";{const toks=(U.match(/\b[A-Z]{1,3}\s?\d{2,4}\s?[A-Z]?\b/g)||[]).map(x=>x.replace(/\s/g,""));
+    const known=S.d.vehicles.map(v=>({raw:v.plate,k:String(v.plate||"").toUpperCase().replace(/[^A-Z0-9]/g,"")}));
+    for(const t of toks){const tk=t.replace(/[^A-Z0-9]/g,"");if(tk.length<3)continue;const hit=known.find(v=>v.k===tk)||known.find(v=>v.k&&(v.k.includes(tk)||tk.includes(v.k))&&Math.abs(v.k.length-tk.length)<=1);if(hit){plate=hit.raw;break}}
+    if(!plate){const g=toks.find(t=>/\d/.test(t)&&t.length>=4);if(g)plate=g}}
+  const tms=(U.match(/\b([0-2]?\d)[:.]?([0-5]\d)\b/g)||[]).map(x=>normTime(x.replace(/[:.]/,"")));
+  let tfrom="",tto="";if(tms.length>=1)tfrom=tms[0];if(tms.length>=2)tto=tms[1];
+  let from="";for(const l of lines){const m=l.match(/location[:：]?\s*(.+)/i);if(m&&m[1].trim().length>1){from=m[1].trim();break}}
+  let desc="";{const kw=/(TMA|LORRY|CRANE|NIGHT|WORK|TIPPER|DISPOSAL|SAND|EARTH|HARDCORE|VMS)/;
+    const cand=lines.filter(l=>kw.test(l.toUpperCase())&&!/DELIVERY ORDER|RESOURCES|SINGAPORE|GST|REG|EMAIL|CONTACT/i.test(l));
+    if(cand.length)desc=cand.slice().sort((a,b)=>b.length-a.length)[0].replace(/\s+/g," ").trim()}
+  return{do_no,date,cust,plate,tfrom,tto,from,desc}}
+async function doOCR(input){const file=input.files&&input.files[0];if(input)input.value="";const f=S.doForm;if(!file||!f)return;
+  f._doOcrMsg=`<span class="tag mute">⏳ ${L("读取中（约 10–20 秒）…","Reading (~10-20s)...")}</span>`;render();
+  let red=[];try{red=await redNumsFromFile(file)}catch(e){}
+  let lines=[];try{lines=(await readDocLines(file,1)).lines||[]}catch(e){lines=[]}
+  if(S.doForm!==f)return;
+  if(lines.join("").replace(/\s/g,"").length<8&&!red.length){f._doOcrMsg=`<span class="tag warn">${L("读不到字，换张清楚点的","Couldn't read - try a clearer photo")}</span>`;render();return}
+  const r=parseDO(lines,red),filled=[];
+  const put=(k,v)=>{if(v!=null&&v!==""&&(f[k]==null||f[k]==="")){f[k]=v;filled.push(k)}};
+  if(r.cust&&!f.customer_id){f.customer_id=r.cust;filled.push("customer_id")}
+  put("do_no",r.do_no);
+  if(r.date&&(!f.do_date||f.do_date===today())){f.do_date=r.date;filled.push("do_date")}
+  put("plate",r.plate);put("start_time",r.tfrom);put("end_time",r.tto);put("from_loc",r.from);
+  if(r.desc&&!f.description){f.description=r.desc;f._descTouched=true;filled.push("description")}
+  try{recompute(f)}catch(e){}
+  f._fillK=new Set(filled);
+  f._doOcrMsg=`<span class="tag warn">${L(`读出 ${filled.length} 格（黄色），请核对`,`${filled.length} filled - check`)}</span> <span class="tag bad">OCR</span>${r.cust?"":` · <span class="tag warn">${L("客户认不出，请选","Customer not recognised")}</span>`}`;
+  render();setTimeout(()=>{for(const k of f._fillK||[]){const el=document.querySelector(`.grid [name="${k}"]`);if(el)el.classList.add("pdfFill")}},0);
+}
 function doInput(e){
   const el=e.target,f=S.doForm;if(!el.name)return;S.dirty=true;let v=el.value;
   if(el.name==="start_time"||el.name==="end_time"){if(e.type==="change"){v=normTime(v);el.value=v}f[el.name]=v.length>=3&&!v.includes(":")?normTime(v):v}
