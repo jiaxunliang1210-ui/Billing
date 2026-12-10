@@ -362,7 +362,7 @@ html,body{-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adj
 <div id="toast"></div>
 <script>
 /* ================= 设定 ================= */
-const APP_VER="2026-12-10e";
+const APP_VER="2026-12-10f";
 const SUPABASE_URL="https://pbxywtiisudjeudhudyl.supabase.co";
 const SUPABASE_KEY="sb_publishable_GFZ4RGuXk5VCaVw8npVVSg_KF6frnpv";
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -2629,7 +2629,7 @@ Save anyway?`)))return}
     amount_before_gst:t.sub,gst_rate:Number(f.gst_rate)||0,gst_amount:t.gst,total:t.total,remark:f.remark||null,interest_enabled:!!f.interest_enabled,monthly_fix_id:f.monthly_fix_id||null};
   if(isL3()){row.summary_no=f.project?(f.summary_no||null):null;row.kind=f.kind||null;if("summary_title" in f)row.summary_title=f.project&&String(f.summary_title||"").trim()?String(f.summary_title).trim():null}
   const noST=e=>e&&/summary_title/i.test(e.message||"");
-  let id=f.id;
+  let id=f.id;const _isNew=!id;
   if(id){const old=invById(id);
     if(old.checked||old.sent_at){const reason=prompt(L("这张 invoice 已检查或已发送，请输入修改原因：","This invoice is checked or sent. Reason for the change:"));if(!reason)return;
       const edits=["invoice_no","invoice_date","due_date","customer_po","our_ref","description","amount_before_gst","gst_amount","total","remark"]
@@ -2653,7 +2653,9 @@ Save anyway?`)))return}
   if(rem.length)await sb.from("delivery_orders").update({invoice_id:null}).in("id",rem);
   if(f._partner)await pbAfterSave(f,id,row);
   if(f.monthly_fix_id&&f.bill_month)await sb.from("monthly_fix_log").upsert({monthly_fix_id:f.monthly_fix_id,bill_month:f.bill_month,status:"Billed",invoice_id:id},{onConflict:"monthly_fix_id,bill_month"});
-  toast(L("Invoice 已保存","Invoice saved"));S.modal=null;done();await loadAll();openInv(id);
+  toast(L("Invoice 已保存","Invoice saved"));S.modal=null;done();await loadAll();
+  if(_isNew){try{await pendingAttachCheck(id,row.invoice_no)}catch(e){console.warn("pending attach",e)}}
+  openInv(id);
 }
 const lineUnit=l=>l.unit||(l.unit_price==null?"hrs":"LS");
 /* 单价那栏印「LS」：存成 unit_price = null（hrs 那种照旧） */
@@ -4699,9 +4701,20 @@ function scanShare(file,pages){return new Promise(resolve=>{let url=URL.createOb
     if(a==="more"){const r=await scanDoc(L("扫描存档 PDF","Scan to PDF"),L("补拍几页（原来的都在，可以调顺序、删）。拍完按「完成」。","Add pages (existing ones kept — reorder/delete OK). Tap Done."),"Scan",{seed:pages,pages:true});
       if(r){URL.revokeObjectURL(url);ov.remove();return resolve(await scanShare(r.file,r.pages))}return}
     if(a==="readdo"){await scanDoImport(pages);return}
-    if(a==="inv"){const nf=named();const inv=await pickInvoice(base);if(!inv)return;
+    if(a==="inv"){const nf=named();const pick=await pickInvoice(base);if(!pick)return;
+      if(pick.pending){try{toast(L("暂存中…","Holding…"));await attachPending(pick.no,nf);toast(L(`已暂存，create「${pick.no}」时会提示挂上去`,`Held — you'll be prompted when "${pick.no}" is created`));close()}catch(err){toast(err.message||String(err))}return}
+      const inv=pick;
       if(signedOf(inv)&&!confirm(L(`${inv.invoice_no} 已经有附件，要换成这个扫描吗？`,`${inv.invoice_no} already has an attachment — replace it?`)))return;
       try{toast(L("挂上去中…","Attaching…"));await attUploadFile("invoice",inv.id,nf,SIGNED_KIND);toast(L(`已挂到 ${inv.invoice_no}`,`Attached to ${inv.invoice_no}`));render();close()}catch(err){toast(err.message||String(err))}}})})}
+/* 待挂：扫描先存系统，记住要挂的 invoice 号码；create 那张时提示挂上去 */
+async function attachPending(no,file){file=await shrinkUp(file);const safe=file.name.replace(/[^\w.\-]+/g,"_"),path=`${S.user.id}/pending/${Date.now()}_${safe}`;
+  const up=await sb.storage.from("attachments").upload(path,file,{contentType:file.type||"application/pdf"});if(up.error)throw up.error;
+  const{data,error}=await sb.from("attachments").insert({entity_type:"pending",entity_id:S.user.id,kind:`${S.company}|${String(no).trim()}`,file_path:path,file_name:file.name}).select().single();if(error)throw error;S.d.attachments.push(data)}
+function pendingFor(invNo){return S.d.attachments.filter(a=>a.entity_type==="pending"&&String(a.kind||"").split("|")[0]===S.company&&normNo(String(a.kind||"").split("|").slice(1).join("|"))===normNo(invNo))}
+async function pendingAttachCheck(invId,invNo){const hits=pendingFor(invNo);if(!hits.length)return;
+  for(const p of hits){if(!confirm(L(`有一张待挂的扫描「${p.file_name||"PDF"}」，挂到 ${invNo} 吗？`,`A held scan "${p.file_name}" matches ${invNo} — attach it?`)))continue;
+    const{error}=await sb.from("attachments").update({entity_type:"invoice",entity_id:invId,kind:SIGNED_KIND}).eq("id",p.id);
+    if(error){toast(error.message);continue}p.entity_type="invoice";p.entity_id=invId;p.kind=SIGNED_KIND;toast(L(`已挂到 ${invNo}`,`Attached to ${invNo}`))}}
 /* 扫描的页里读 DO → 进「批量导入」同一套预览 + 入库（人工核对后确定） */
 async function scanDoImport(pages){if(!pages||!pages.length)return;
   const ov=document.createElement("div");ov.id="doImpOv";ov.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9998;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:max(14px,env(safe-area-inset-top)) 14px max(16px,env(safe-area-inset-bottom))";
@@ -4725,13 +4738,18 @@ function pickInvoice(guess){return new Promise(resolve=>{const ov=document.creat
   const g=String(guess||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
   const score=i=>{const n=String(i.invoice_no||"").toUpperCase().replace(/[^A-Z0-9]/g,"");return g&&n&&(g.includes(n)||n.includes(g))?n.length:0};
   let q=(all.map(i=>[score(i),i]).filter(x=>x[0]).sort((a,b)=>b[0]-a[0])[0]||[,null])[1]?.invoice_no||"";
+  const pendGuess=String(guess||"").trim().split(/\s+/)[0].replace(/[-_][A-Za-z]{2,}$/,"");
   const close=v=>{ov.remove();resolve(v)};
   const draw=()=>{const kw=String(q||"").toLowerCase().trim();const list=(kw?all.filter(i=>`${i.invoice_no} ${custName(i.customer_id)} ${i.project||""} ${i.invoice_date||""}`.toLowerCase().includes(kw)):all).slice(0,40);
     ov.innerHTML=`<div class="scanbox"><div style="display:flex;align-items:center;gap:8px"><h3 style="margin:0">📎 ${L("挂到哪张 Invoice","Attach to which invoice")}</h3><span style="flex:1"></span><button class="btn sec sm" data-a="x">✕</button></div>
       <input id="pickQ" value="${esc(q)}" placeholder="${L("搜单号 / 客户 / 金额","Invoice no / customer")}" style="width:100%;padding:8px;margin:8px 0;border:1px solid var(--line,#ccc);border-radius:8px;background:var(--bg,#fff);color:inherit">
-      <div class="tw" style="max-height:52vh;overflow:auto">${list.map(i=>`<div class="click" data-id="${i.id}" style="padding:10px;border-bottom:1px solid var(--line,#2a2a2a)"><b>${esc(i.invoice_no)}</b> ${signedOf(i)?`<span class="tag ok" style="font-size:11px">${L("已有附件","has file")}</span>`:""}<div class="mute" style="font-size:12px">${esc(custName(i.customer_id))} · ${dmy(i.invoice_date)} · $${money(i.total)}</div></div>`).join("")||`<p class="mute" style="padding:12px">${L("找不到","None")}</p>`}</div></div>`;
+      <div class="tw" style="max-height:44vh;overflow:auto">${list.map(i=>`<div class="click" data-id="${i.id}" style="padding:10px;border-bottom:1px solid var(--line,#2a2a2a)"><b>${esc(i.invoice_no)}</b> ${signedOf(i)?`<span class="tag ok" style="font-size:11px">${L("已有附件","has file")}</span>`:""}<div class="mute" style="font-size:12px">${esc(custName(i.customer_id))} · ${dmy(i.invoice_date)} · $${money(i.total)}</div></div>`).join("")||`<p class="mute" style="padding:12px">${L("找不到","None")}</p>`}</div>
+      <div style="border-top:1px solid var(--line,#2a2a2a);margin-top:8px;padding-top:8px"><p class="mute" style="font-size:12px;margin:0 0 6px">${L("还没 create 这张？填将来那张 invoice 的号码，先暂存，create 时会提示挂上去。","Not created yet? Type the future invoice no to hold it.")}</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><input id="pendNo" value="${esc(pendGuess)}" placeholder="${L("例：ETK-INV-2612-02","e.g. ETK-INV-2612-02")}" style="flex:1;min-width:150px;padding:8px;border:1px solid var(--line,#ccc);border-radius:8px;background:var(--bg,#fff);color:inherit"><button class="btn sec" data-a="pend">📌 ${L("先暂存（待挂）","Hold it")}</button></div></div></div>`;
     const inp=ov.querySelector("#pickQ");inp.oninput=e=>{q=e.target.value;const p=inp.selectionStart;draw();const n=ov.querySelector("#pickQ");n.focus();try{n.setSelectionRange(p,p)}catch(_){}};};
-  ov.addEventListener("click",e=>{const t=e.target.closest("[data-id],[data-a]");if(!t)return;if(t.dataset.a==="x")return close(null);if(t.dataset.id)close(invById(t.dataset.id))});
+  ov.addEventListener("click",e=>{const t=e.target.closest("[data-id],[data-a]");if(!t)return;if(t.dataset.a==="x")return close(null);
+    if(t.dataset.a==="pend"){const v=(ov.querySelector("#pendNo")?.value||"").trim();if(!v)return toast(L("先填号码","Type the number first"));return close({pending:true,no:v})}
+    if(t.dataset.id)close(invById(t.dataset.id))});
   draw()})}
 async function opvJpeg(x,i){const c=await opvCanvas(x,i,1.7);return await new Promise(r=>c.toBlob(r,"image/jpeg",0.72))}
 async function opvApply(){const go=OPV.files.filter(x=>OPV.take.has(x.name)&&["ok","warn"].includes(x.st));if(!go.length)return;
