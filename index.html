@@ -361,7 +361,7 @@ html,body{-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adj
 <div id="toast"></div>
 <script>
 /* ================= 设定 ================= */
-const APP_VER="2026-12-10a";
+const APP_VER="2026-12-10b";
 const SUPABASE_URL="https://pbxywtiisudjeudhudyl.supabase.co";
 const SUPABASE_KEY="sb_publishable_GFZ4RGuXk5VCaVw8npVVSg_KF6frnpv";
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -4638,7 +4638,7 @@ function opvRender(){const F=OPV.files,cnt=k=>F.filter(x=>x.st===k).length,go=F.
   <datalist id="opvSups">${S.d.suppliers.map(s=>`<option value="${esc(s.name)}">`).join("")}</datalist>
   <div class="actions" style="margin-top:10px"><button class="btn" id="opvGo" ${go.length&&!F.some(x=>x.readingPages&&OPV.take.has(x.name))?"":"disabled"} onclick="opvApply()">${L(`导入 ${go.length} 张 PV`,`Import ${go.length} PVs`)}</button></div>`:""}<p id="opvProg" class="mute"></p>`)}
 /* ---- 拍照扫描成 PDF（跟 DO 一样：裁切拉直 + 去影子；可以拍很多页） ---- */
-function scanDoc(title,hint,base){return new Promise(resolve=>{const pages=[];let busy=false;const ov=document.createElement("div");ov.id="scanOv";document.body.appendChild(ov);
+function scanDoc(title,hint,base,opt){opt=opt||{};return new Promise(resolve=>{const pages=opt.seed?[...opt.seed]:[];let busy=false;const ov=document.createElement("div");ov.id="scanOv";document.body.appendChild(ov);
   const urls=[];const draw=()=>{urls.forEach(u=>URL.revokeObjectURL(u));urls.length=0;
     ov.innerHTML=`<div class="scanbox"><div style="display:flex;align-items:center;gap:8px"><h3 style="margin:0">📷 ${esc(title)}</h3><span style="flex:1"></span><button class="btn sec sm" data-a="x">✕</button></div>
       ${hint?`<p class="mute" style="font-size:13px;margin:6px 0 0">${hint}</p>`:""}
@@ -4655,7 +4655,7 @@ function scanDoc(title,hint,base){return new Promise(resolve=>{const pages=[];le
     if(t.dataset.a==="x"){if(!pages.length||confirm(L("不要这些照片？","Discard these photos?")))close(null);return}
     if(t.dataset.del!=null){pages.splice(+t.dataset.del,1);draw();return}
     if(t.dataset.mv!=null){const i=+t.dataset.mv,j=i+(+t.dataset.d);[pages[i],pages[j]]=[pages[j],pages[i]];draw();return}
-    if(t.dataset.a==="ok"&&pages.length){busy=true;draw();try{close(await scanPdf(pages,base))}catch(err){busy=false;draw();toast(err.message||String(err))}}});
+    if(t.dataset.a==="ok"&&pages.length){busy=true;draw();try{const file=await scanPdf(pages,base);close(opt.pages?{file,pages}:file)}catch(err){busy=false;draw();toast(err.message||String(err))}}});
   draw()})}
 async function scanPdf(blobs,base){await loadPdfLibs();const{jsPDF}=window.jspdf,pdf=new jsPDF({unit:"mm",format:"a4",orientation:"portrait"});
   const durl=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(b)});
@@ -4670,22 +4670,42 @@ async function tiScan(){const f=await scanDoc(L("拍 Tax Invoice","Scan a tax in
   if(!f||!TI)return;TI.files.push({name:f.name,file:f});tiAnalyse();tiRender();tiReadPdfs()}
 async function siScan(){const f=await scanDoc(L("拍 Supplier Invoice","Scan supplier invoice"),L("拍完按「完成」，系统会读资料，保存时自动附上。","Tap Done; details are read and the scan is attached on save."),"Invoice_scan");if(f)await siPdfRead(f,true)}
 /* ---- 📄 扫描存档 PDF：像 CamScanner，一张张拍 → 拉直去影子 → 合成一个多页 PDF → 改名 → 分享去 WhatsApp / 下载到手机（不进系统） ---- */
-async function archiveScan(){const f=await scanDoc(L("扫描存档 PDF","Scan to PDF"),L("一张一张拍（会自动拉直 + 去影子）。可以调顺序、删页、补拍。拍完按「完成」合成一个 PDF。","Snap pages one by one (auto straighten + de-shadow). Reorder, delete, re-shoot. Done = one PDF."),"Scan");
-  if(f)await scanShare(f)}
-function scanShare(file){return new Promise(resolve=>{const ov=document.createElement("div");ov.id="scanShareOv";document.body.appendChild(ov);
-  const url=URL.createObjectURL(file),base=file.name.replace(/\.pdf$/i,"");
+async function archiveScan(){const r=await scanDoc(L("扫描存档 PDF","Scan to PDF"),L("一张一张拍（会自动拉直 + 去影子）。可以调顺序、删页、补拍。拍完按「完成」合成一个 PDF。","Snap pages one by one (auto straighten + de-shadow). Reorder, delete, re-shoot. Done = one PDF."),"Scan",{pages:true});
+  if(r)await scanShare(r.file,r.pages)}
+function scanShare(file,pages){return new Promise(resolve=>{let url=URL.createObjectURL(file);const base=file.name.replace(/\.pdf$/i,"");const ov=document.createElement("div");ov.id="scanShareOv";document.body.appendChild(ov);
   const close=()=>{URL.revokeObjectURL(url);ov.remove();resolve()};
   const dl=nf=>{const a=document.createElement("a");a.href=URL.createObjectURL(nf);a.download=nf.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},3000)};
   const named=()=>{let v=((ov.querySelector("#scanNm")||{}).value||"").trim().replace(/[\/\\:*?"<>|]+/g,"").slice(0,60)||base;if(!/\.pdf$/i.test(v))v+=".pdf";return new File([file],v,{type:"application/pdf"})};
-  ov.innerHTML=`<div class="scanbox"><div style="display:flex;align-items:center;gap:8px"><h3 style="margin:0">✅ ${L("扫描好了","Scan ready")}</h3><span style="flex:1"></span><button class="btn sec sm" data-a="x">✕</button></div>
-    <p class="mute" style="font-size:13px;margin:6px 0">${L("改个名字 → 分享去 WhatsApp，或下载到手机。只存手机，不进系统。","Rename → share to WhatsApp, or download. Phone only, not saved to the system.")}</p>
+  const npg=(pages&&pages.length)||1;
+  ov.innerHTML=`<div class="scanbox"><div style="display:flex;align-items:center;gap:8px"><h3 style="margin:0">✅ ${L("扫描好了","Scan ready")}</h3><span class="mute" style="font-size:13px">${L(`${npg} 页`,`${npg} pages`)}</span><span style="flex:1"></span><button class="btn sec sm" data-a="x">✕</button></div>
+    <p class="mute" style="font-size:13px;margin:6px 0">${L("改个名字 → 分享去 WhatsApp / 下载（只存手机），或挂到一张 Invoice（会进系统）。","Rename → share to WhatsApp / download (phone only), or attach to an invoice (goes into the system).")}</p>
     <label style="font-size:13px;display:block;margin-bottom:10px">${L("文件名","File name")}<br><span style="display:inline-flex;align-items:center;gap:4px;width:100%"><input id="scanNm" value="${esc(base)}" style="flex:1;padding:8px;border:1px solid var(--line,#ccc);border-radius:8px;background:var(--bg,#fff);color:inherit">.pdf</span></label>
-    <div class="actions" style="flex-wrap:wrap"><button class="btn" data-a="share">📤 ${L("分享 / WhatsApp","Share / WhatsApp")}</button><button class="btn sec" data-a="dl">⬇ ${L("下载到手机","Download")}</button><a class="btn sec" href="${url}" target="_blank" rel="noopener">👁 ${L("先看看","Preview")}</a><span style="flex:1"></span><button class="btn sec" data-a="x">${L("完成","Done")}</button></div></div>`;
+    <div class="actions" style="flex-wrap:wrap"><button class="btn" data-a="share">📤 ${L("分享 / WhatsApp","Share / WhatsApp")}</button><button class="btn sec" data-a="dl">⬇ ${L("下载到手机","Download")}</button>${pages&&pages.length?`<button class="btn sec" data-a="more">➕ ${L("再加几页","Add pages")}</button>`:""}<a class="btn sec" href="${url}" target="_blank" rel="noopener">👁 ${L("先看看","Preview")}</a></div>
+    <div class="actions" style="flex-wrap:wrap;margin-top:8px"><button class="btn sec" data-a="inv">📎 ${L("挂到 Invoice","Attach to invoice")}</button><span style="flex:1"></span><button class="btn sec" data-a="x">${L("完成","Done")}</button></div></div>`;
   ov.addEventListener("click",async e=>{const t=e.target.closest("button,a");if(!t)return;const a=t.dataset.a;
     if(a==="x")return close();
     if(a==="share"){const nf=named();try{if(navigator.canShare&&navigator.canShare({files:[nf]})){await navigator.share({files:[nf],title:nf.name});return}}catch(err){if(err&&err.name==="AbortError")return}
       dl(nf);toast(L("这个手机不能直接分享，已下载；去「文件 / 相册」再分享去 WhatsApp","Can't share here — downloaded; share it from Files/Photos"));return}
-    if(a==="dl"){dl(named());toast(L("下载好了","Downloaded"))}})})}
+    if(a==="dl"){dl(named());toast(L("下载好了","Downloaded"));return}
+    if(a==="more"){const r=await scanDoc(L("扫描存档 PDF","Scan to PDF"),L("补拍几页（原来的都在，可以调顺序、删）。拍完按「完成」。","Add pages (existing ones kept — reorder/delete OK). Tap Done."),"Scan",{seed:pages,pages:true});
+      if(r){URL.revokeObjectURL(url);ov.remove();return resolve(await scanShare(r.file,r.pages))}return}
+    if(a==="inv"){const nf=named();const inv=await pickInvoice(base);if(!inv)return;
+      if(signedOf(inv)&&!confirm(L(`${inv.invoice_no} 已经有附件，要换成这个扫描吗？`,`${inv.invoice_no} already has an attachment — replace it?`)))return;
+      try{toast(L("挂上去中…","Attaching…"));await attUploadFile("invoice",inv.id,nf,SIGNED_KIND);toast(L(`已挂到 ${inv.invoice_no}`,`Attached to ${inv.invoice_no}`));render();close()}catch(err){toast(err.message||String(err))}}})})}
+/* 选一张 invoice 来挂（先用文件名里的单号猜，可搜） */
+function pickInvoice(guess){return new Promise(resolve=>{const ov=document.createElement("div");ov.id="pickInvOv";document.body.appendChild(ov);
+  const all=S.d.invoices.filter(i=>i.company===S.company&&i.status!=="Cancelled").sort((a,b)=>String(b.invoice_date||"").localeCompare(String(a.invoice_date||"")));
+  const g=String(guess||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+  const score=i=>{const n=String(i.invoice_no||"").toUpperCase().replace(/[^A-Z0-9]/g,"");return g&&n&&(g.includes(n)||n.includes(g))?n.length:0};
+  let q=(all.map(i=>[score(i),i]).filter(x=>x[0]).sort((a,b)=>b[0]-a[0])[0]||[,null])[1]?.invoice_no||"";
+  const close=v=>{ov.remove();resolve(v)};
+  const draw=()=>{const kw=String(q||"").toLowerCase().trim();const list=(kw?all.filter(i=>`${i.invoice_no} ${custName(i.customer_id)} ${i.project||""} ${i.invoice_date||""}`.toLowerCase().includes(kw)):all).slice(0,40);
+    ov.innerHTML=`<div class="scanbox"><div style="display:flex;align-items:center;gap:8px"><h3 style="margin:0">📎 ${L("挂到哪张 Invoice","Attach to which invoice")}</h3><span style="flex:1"></span><button class="btn sec sm" data-a="x">✕</button></div>
+      <input id="pickQ" value="${esc(q)}" placeholder="${L("搜单号 / 客户 / 金额","Invoice no / customer")}" style="width:100%;padding:8px;margin:8px 0;border:1px solid var(--line,#ccc);border-radius:8px;background:var(--bg,#fff);color:inherit">
+      <div class="tw" style="max-height:52vh;overflow:auto">${list.map(i=>`<div class="click" data-id="${i.id}" style="padding:10px;border-bottom:1px solid var(--line,#2a2a2a)"><b>${esc(i.invoice_no)}</b> ${signedOf(i)?`<span class="tag ok" style="font-size:11px">${L("已有附件","has file")}</span>`:""}<div class="mute" style="font-size:12px">${esc(custName(i.customer_id))} · ${dmy(i.invoice_date)} · $${money(i.total)}</div></div>`).join("")||`<p class="mute" style="padding:12px">${L("找不到","None")}</p>`}</div></div>`;
+    const inp=ov.querySelector("#pickQ");inp.oninput=e=>{q=e.target.value;const p=inp.selectionStart;draw();const n=ov.querySelector("#pickQ");n.focus();try{n.setSelectionRange(p,p)}catch(_){}};};
+  ov.addEventListener("click",e=>{const t=e.target.closest("[data-id],[data-a]");if(!t)return;if(t.dataset.a==="x")return close(null);if(t.dataset.id)close(invById(t.dataset.id))});
+  draw()})}
 async function opvJpeg(x,i){const c=await opvCanvas(x,i,1.7);return await new Promise(r=>c.toBlob(r,"image/jpeg",0.72))}
 async function opvApply(){const go=OPV.files.filter(x=>OPV.take.has(x.name)&&["ok","warn"].includes(x.st));if(!go.length)return;
   const nNew=sum(go,x=>x.lines.filter(l=>!l.si).length);
