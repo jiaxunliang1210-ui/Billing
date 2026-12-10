@@ -362,7 +362,7 @@ html,body{-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adj
 <div id="toast"></div>
 <script>
 /* ================= 设定 ================= */
-const APP_VER="2026-12-10d";
+const APP_VER="2026-12-10e";
 const SUPABASE_URL="https://pbxywtiisudjeudhudyl.supabase.co";
 const SUPABASE_KEY="sb_publishable_GFZ4RGuXk5VCaVw8npVVSg_KF6frnpv";
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -780,7 +780,7 @@ function impPlate(raw){const tk=String(raw||"").toUpperCase().replace(/[^A-Z0-9]
   const hit=known.find(v=>v.k===tk)||known.find(v=>v.k&&(v.k.includes(tk)||tk.includes(v.k))&&Math.abs(v.k.length-tk.length)<=1);
   return hit?hit.raw:(raw||"")}
 function doImport(){const ov=document.createElement("div");ov.id="doImpOv";
-  ov.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9998;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:14px";
+  ov.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9998;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:max(14px,env(safe-area-inset-top)) 14px max(16px,env(safe-area-inset-bottom))";
   ov.innerHTML=`<div style="background:var(--card,#fff);color:inherit;max-width:920px;width:100%;border-radius:12px;padding:14px" onclick="event.stopPropagation()">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><h3 style="margin:0;flex:1">⬆ ${L("批量导入 DO（试）","Bulk import DO (beta)")}</h3><button class="btn sec sm" onclick="document.getElementById('doImpOv').remove()">✕</button></div>
     <p class="mute" style="font-size:13px;margin:.2em 0">${L("在「工具箱 → 拍照读字」读好 6-8 张 → 复制全部 / 下载 CSV → 贴下面或选文件 → 预览 → 确定导入。","Read 6-8 DOs in the toolbox, copy or download CSV, paste below, preview, import.")}</p>
@@ -804,7 +804,7 @@ function doImpPreview(){const rows=(DIMP&&DIMP.rows)||[],prev=document.getElemen
   const inp=(i,k,v,w)=>`<input data-i="${i}" data-k="${k}" value="${esc(v||"")}" style="width:${w};max-width:100%;padding:4px 6px;border:1px solid var(--line,#ccc);border-radius:6px;background:var(--bg,#fff);color:inherit;font-size:12px">`;
   const trs=rows.map((r,i)=>`<tr data-row="${i}"><td>${inp(i,"do_no",r.do_no,"72px")}</td><td>${inp(i,"date",r.date,"96px")}</td><td>${r.customer_id?esc(custName(r.customer_id)):`<span class="mute">${esc(r.custRaw||"—")}</span>`}</td><td>${esc(r.plate)}</td><td>${esc(r.service)}</td><td>${esc(r.tfrom)}${r.tto?"-"+esc(r.tto):""}</td><td class="st">${stat(r)}</td></tr>`).join("");
   prev.innerHTML=`<p class="mute" style="margin:.4em 0" id="doImpCount"></p>
-    <div style="overflow:auto;max-height:44vh;border:1px solid var(--line,#ccc);border-radius:8px"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th>DO</th><th>日期</th><th>客户</th><th>车</th><th>Service</th><th>时间</th><th></th></tr></thead><tbody>${trs}</tbody></table></div>`;
+    <div style="border:1px solid var(--line,#ccc);border-radius:8px"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th>DO</th><th>日期</th><th>客户</th><th>车</th><th>Service</th><th>时间</th><th></th></tr></thead><tbody>${trs}</tbody></table></div>`;
   const upd=()=>{const c=okc(),cnt=document.getElementById("doImpCount");if(cnt)cnt.textContent=L(`${rows.length} 行，可导入 ${c} 张（号码空的自己填；重复会跳过；客户? 导入后自己选）`,`${rows.length} rows, ${c} importable — type missing DO nos`);const gb=document.getElementById("doImpGoBtn");if(gb)gb.disabled=c===0};
   prev.oninput=e=>{const el=e.target;if(el.dataset==null||el.dataset.i==null)return;const i=+el.dataset.i,k=el.dataset.k;
     if(k==="do_no"){const v=el.value.replace(/[^0-9A-Za-z\-\/]/g,"");if(v!==el.value){const p=el.selectionStart;el.value=v;try{el.setSelectionRange(p-1,p-1)}catch(_){}}rows[i].do_no=v}
@@ -4704,7 +4704,7 @@ function scanShare(file,pages){return new Promise(resolve=>{let url=URL.createOb
       try{toast(L("挂上去中…","Attaching…"));await attUploadFile("invoice",inv.id,nf,SIGNED_KIND);toast(L(`已挂到 ${inv.invoice_no}`,`Attached to ${inv.invoice_no}`));render();close()}catch(err){toast(err.message||String(err))}}})})}
 /* 扫描的页里读 DO → 进「批量导入」同一套预览 + 入库（人工核对后确定） */
 async function scanDoImport(pages){if(!pages||!pages.length)return;
-  const ov=document.createElement("div");ov.id="doImpOv";ov.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9998;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:14px";
+  const ov=document.createElement("div");ov.id="doImpOv";ov.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9998;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:max(14px,env(safe-area-inset-top)) 14px max(16px,env(safe-area-inset-bottom))";
   ov.innerHTML=`<div style="background:var(--card,#fff);color:inherit;max-width:920px;width:100%;border-radius:12px;padding:14px" onclick="event.stopPropagation()">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><h3 style="margin:0;flex:1">📥 ${L("读扫描里的 DO","Read DOs from scan")}</h3><button class="btn sec sm" onclick="document.getElementById('doImpOv').remove()">✕</button></div>
     <p class="mute" style="font-size:13px;margin:.2em 0">${L("每一页读成一张 DO（号码 / 日期 / 客户 / 车牌 / 时间）。读完核对，再按「确定导入」。手写的一定要核对。","Each page → one DO. Check before importing — verify handwriting.")}</p>
