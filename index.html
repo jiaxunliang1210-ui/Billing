@@ -362,7 +362,7 @@ html,body{-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adj
 <div id="toast"></div>
 <script>
 /* ================= 设定 ================= */
-const APP_VER="2026-12-10c";
+const APP_VER="2026-12-10d";
 const SUPABASE_URL="https://pbxywtiisudjeudhudyl.supabase.co";
 const SUPABASE_KEY="sb_publishable_GFZ4RGuXk5VCaVw8npVVSg_KF6frnpv";
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -706,18 +706,19 @@ function calcView(f){{const d=cSvc(f.service);if(d)return calcSvc(f,d)}if(isL3()
   <div class="total">${L("金额","Amount")}<b>${f.amount!=null?"$"+money(f.amount):"—"}</b></div>`}
 async function redNumsFromFile(file){try{
   const im=new Image();im.src=URL.createObjectURL(file);await new Promise((r,j)=>{im.onload=r;im.onerror=j});
-  const k=Math.min(2,2600/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement("canvas");
+  const k=Math.min(3,3200/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement("canvas");
   c.width=im.naturalWidth*k;c.height=im.naturalHeight*k;const x=c.getContext("2d");x.drawImage(im,0,0,c.width,c.height);
   try{URL.revokeObjectURL(im.src)}catch(e){}
   const idt=x.getImageData(0,0,c.width,c.height),d=idt.data;let red=0;
-  for(let j=0;j<d.length;j+=4){const r=d[j],g=d[j+1],b=d[j+2],on=r>140&&r-g>60&&r-b>60;if(on)red++;d[j]=d[j+1]=d[j+2]=on?0:255}
-  if(red<200)return [];x.putImageData(idt,0,0);
-  const txt=await withWorker(async w=>{await w.setParameters({tessedit_char_whitelist:"0123456789",tessedit_pageseg_mode:"11"});try{return (await w.recognize(c))?.data?.text||""}finally{await w.setParameters({tessedit_char_whitelist:"",tessedit_pageseg_mode:"3"})}});
-  return [...new Set((txt.match(/\d{4,7}/g)||[]).map(n=>String(+n)))];
+  for(let j=0;j<d.length;j+=4){const r=d[j],g=d[j+1],b=d[j+2],on=r>120&&r-g>45&&r-b>45;if(on)red++;d[j]=d[j+1]=d[j+2]=on?0:255}
+  if(red<60)return [];x.putImageData(idt,0,0);
+  const run=ps=>withWorker(async w=>{await w.setParameters({tessedit_char_whitelist:"0123456789",tessedit_pageseg_mode:ps});try{return (await w.recognize(c))?.data?.text||""}finally{await w.setParameters({tessedit_char_whitelist:"",tessedit_pageseg_mode:"3"})}});
+  let txt=await run("11");if(!/\d{4,7}/.test(txt))txt+="\n"+await run("6");
+  return [...new Set((txt.match(/\d{4,7}/g)||[]))];
 }catch(e){return []}}
 function parseDO(lines,red){const T=lines.join("\n"),U=T.toUpperCase();
   let do_no="";if(red&&red.length){do_no=red.slice().sort((a,b)=>b.length-a.length)[0]}
-  if(!do_no){const m=U.match(/(?:DELIVERY ORDER|D\/N|DN|DO)\s*[:.#]?\s*(\d{4,7})/);if(m)do_no=String(+m[1])}
+  if(!do_no){const m=U.match(/(?:DELIVERY ORDER|D\/N|DN|DO)\s*[:.#]?\s*(\d{4,7})/);if(m)do_no=m[1]}
   let date="";for(const l of lines){if(/date|日期/i.test(l)){const dd=dateIn2(l);if(dd){date=dd;break}}}
   if(!date)for(const l of lines){const dd=dateIn2(l);if(dd){date=dd;break}}
   let cust="",bl=0;const N=" "+normCo(T)+" ";
@@ -797,13 +798,19 @@ function doImpParse(){const raw=(document.getElementById("doImpTxt")?.value||"")
     return{do_no:(o.do_no||"").replace(/[^0-9A-Za-z\-\/]/g,"").trim(),date:o.date?(dateIn2(o.date)||""):"",custRaw:o.cust||"",customer_id:o.cust?matchCustName(o.cust):"",service:impService(o.desc||""),plate:impPlate(o.plate||""),tfrom:normTime(o.tfrom||""),tto:normTime(o.tto||""),from:o.from||"",to:o.to||"",desc:o.desc||""}});
   DIMP={rows};doImpPreview()}
 function doImpPreview(){const rows=(DIMP&&DIMP.rows)||[],prev=document.getElementById("doImpPrev");if(!prev)return;
-  const exist=new Set(S.d.delivery_orders.filter(d=>d.company===S.company).map(d=>String(d.do_no).trim()));let okc=0;
-  const trs=rows.map(r=>{const dn=String(r.do_no).trim(),dup=exist.has(dn),noDo=!dn;if(!dup&&!noDo)okc++;
-    const stat=noDo?`<span class="tag bad">${L("没号","No no")}</span>`:dup?`<span class="tag warn">${L("已存在","Dup")}</span>`:!r.customer_id?`<span class="tag warn">${L("客户?","Cust?")}</span>`:`<span class="tag ok">✓</span>`;
-    return `<tr><td>${esc(r.do_no)}</td><td>${esc(r.date)}</td><td>${r.customer_id?esc(custName(r.customer_id)):`<span class="mute">${esc(r.custRaw)}</span>`}</td><td>${esc(r.plate)}</td><td>${esc(r.service)}</td><td>${esc(r.tfrom)}${r.tto?"-"+esc(r.tto):""}</td><td>${stat}</td></tr>`}).join("");
-  prev.innerHTML=`<p class="mute" style="margin:.4em 0">${L(`解析 ${rows.length} 行，可导入 ${okc} 张（重复自动跳过；客户? 会先空着，建完自己选）`,`${rows.length} rows, ${okc} importable`)}</p>
+  const exist=new Set(S.d.delivery_orders.filter(d=>d.company===S.company).map(d=>String(d.do_no).trim()));
+  const stat=r=>{const dn=String(r.do_no||"").trim();return !dn?`<span class="tag bad">${L("没号","No no")}</span>`:exist.has(dn)?`<span class="tag warn">${L("已存在","Dup")}</span>`:!r.customer_id?`<span class="tag warn">${L("客户?","Cust?")}</span>`:`<span class="tag ok">✓</span>`};
+  const okc=()=>rows.filter(r=>{const dn=String(r.do_no||"").trim();return dn&&!exist.has(dn)}).length;
+  const inp=(i,k,v,w)=>`<input data-i="${i}" data-k="${k}" value="${esc(v||"")}" style="width:${w};max-width:100%;padding:4px 6px;border:1px solid var(--line,#ccc);border-radius:6px;background:var(--bg,#fff);color:inherit;font-size:12px">`;
+  const trs=rows.map((r,i)=>`<tr data-row="${i}"><td>${inp(i,"do_no",r.do_no,"72px")}</td><td>${inp(i,"date",r.date,"96px")}</td><td>${r.customer_id?esc(custName(r.customer_id)):`<span class="mute">${esc(r.custRaw||"—")}</span>`}</td><td>${esc(r.plate)}</td><td>${esc(r.service)}</td><td>${esc(r.tfrom)}${r.tto?"-"+esc(r.tto):""}</td><td class="st">${stat(r)}</td></tr>`).join("");
+  prev.innerHTML=`<p class="mute" style="margin:.4em 0" id="doImpCount"></p>
     <div style="overflow:auto;max-height:44vh;border:1px solid var(--line,#ccc);border-radius:8px"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th>DO</th><th>日期</th><th>客户</th><th>车</th><th>Service</th><th>时间</th><th></th></tr></thead><tbody>${trs}</tbody></table></div>`;
-  const gb=document.getElementById("doImpGoBtn");if(gb)gb.disabled=okc===0}
+  const upd=()=>{const c=okc(),cnt=document.getElementById("doImpCount");if(cnt)cnt.textContent=L(`${rows.length} 行，可导入 ${c} 张（号码空的自己填；重复会跳过；客户? 导入后自己选）`,`${rows.length} rows, ${c} importable — type missing DO nos`);const gb=document.getElementById("doImpGoBtn");if(gb)gb.disabled=c===0};
+  prev.oninput=e=>{const el=e.target;if(el.dataset==null||el.dataset.i==null)return;const i=+el.dataset.i,k=el.dataset.k;
+    if(k==="do_no"){const v=el.value.replace(/[^0-9A-Za-z\-\/]/g,"");if(v!==el.value){const p=el.selectionStart;el.value=v;try{el.setSelectionRange(p-1,p-1)}catch(_){}}rows[i].do_no=v}
+    else if(k==="date"){rows[i].date=dateIn2(el.value)||el.value.trim()}
+    const td=prev.querySelector(`tr[data-row="${i}"] .st`);if(td)td.innerHTML=stat(rows[i]);upd()};
+  upd()}
 function impRow(g){const row={company:S.company,do_date:g.do_date,customer_id:g.customer_id||null,project:null,service:g.service,shift:g.shift,plate:g.plate||null,
     do_no:String(g.do_no).trim(),customer_po:null,start_time:g.start_time||null,end_time:g.end_time||null,from_loc:g.from_loc||null,to_loc:g.to_loc||null,
     description:g.description||null,actual_hours:g.actual_hours,billable_hours:g.billable_hours,hours_overridden:!!g.hours_overridden,rate:g.rate,surcharge:Number(g.surcharge)||0,amount:g.amount,remark:null};
