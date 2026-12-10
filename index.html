@@ -361,7 +361,7 @@ html,body{-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adj
 <div id="toast"></div>
 <script>
 /* ================= 设定 ================= */
-const APP_VER="2026-12-09c";
+const APP_VER="2026-12-10a";
 const SUPABASE_URL="https://pbxywtiisudjeudhudyl.supabase.co";
 const SUPABASE_KEY="sb_publishable_GFZ4RGuXk5VCaVw8npVVSg_KF6frnpv";
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -982,7 +982,7 @@ function doList(){
   const rows=doFiltered(),ovIds=monthOverlapIds(),l3=isL3();
   return `<section>${ovIds.size?`<div class="note" style="border-color:#d9534f">⚠ ${L(`这个月有 ${ovIds.size} 张 DO 同一辆车时间重叠（红色标记）。按「🚚 每车时间表」看。`,`${ovIds.size} DOs overlap on the same vehicle this month (marked red).`)}</div>`:""}<div class="filters"><label class="f">${L("月份","Month")}<input type="month" value="${S.month}" onchange="setMonth(this.value)"></label>
     <label class="chk"><input type="checkbox" ${S.unbilledOnly?"checked":""} onchange="S.unbilledOnly=this.checked;render()">${L("只看未开单","Unbilled only")}</label>
-    <button class="btn sec" onclick="exportDO()">⬇ Excel</button><button class="btn sec" onclick="photoGallery()">📷 ${L("照片核对","Photo check")}</button><button class="btn sec" onclick="vehicleTimeline()">🚚 ${L("每车时间表","Vehicle timeline")}</button><button class="btn sec" onclick="doGaps()">🔢 ${L("DO 断号","Missing DO nos")}</button><button class="btn sec" onclick="doImport()">⬆ ${L("批量导入 DO（试）","Bulk import DO")}</button></div>
+    <button class="btn sec" onclick="exportDO()">⬇ Excel</button><button class="btn sec" onclick="photoGallery()">📷 ${L("照片核对","Photo check")}</button><button class="btn sec" onclick="vehicleTimeline()">🚚 ${L("每车时间表","Vehicle timeline")}</button><button class="btn sec" onclick="doGaps()">🔢 ${L("DO 断号","Missing DO nos")}</button><button class="btn sec" onclick="doImport()">⬆ ${L("批量导入 DO（试）","Bulk import DO")}</button><button class="btn sec" onclick="archiveScan()">📄 ${L("扫描存档 PDF","Scan to PDF")}</button></div>
   ${doFilterBar()}${rows.length!==S.d.delivery_orders.length?`<p class="mute" style="margin:0 0 8px;font-size:13px">${L(`显示 ${rows.length} / ${S.d.delivery_orders.length} 张`,`Showing ${rows.length} of ${S.d.delivery_orders.length}`)}</p>`:""}
   ${(()=>{S.doSel=S.doSel||new Set();const ids=new Set(rows.map(d=>d.id));[...S.doSel].forEach(x=>{if(!S.d.delivery_orders.some(d=>d.id===x))S.doSel.delete(x)});const n=S.doSel.size;
     return n?`<div class="selbar" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px"><b>${L(`已选 ${n} 张 DO`,`${n} DOs selected`)}</b><span style="flex:1"></span>
@@ -4669,6 +4669,23 @@ async function opvScan(){const f=await scanDoc(L("拍旧 PV","Scan an old PV"),L
 async function tiScan(){const f=await scanDoc(L("拍 Tax Invoice","Scan a tax invoice"),L("一张 invoice 拍一次；有好几页就连续拍，拍完按「完成」。下一张 invoice 再按一次 📷。","One invoice per scan (several pages OK). Tap Done, then 📷 again for the next one."),"TaxInvoice_scan");
   if(!f||!TI)return;TI.files.push({name:f.name,file:f});tiAnalyse();tiRender();tiReadPdfs()}
 async function siScan(){const f=await scanDoc(L("拍 Supplier Invoice","Scan supplier invoice"),L("拍完按「完成」，系统会读资料，保存时自动附上。","Tap Done; details are read and the scan is attached on save."),"Invoice_scan");if(f)await siPdfRead(f,true)}
+/* ---- 📄 扫描存档 PDF：像 CamScanner，一张张拍 → 拉直去影子 → 合成一个多页 PDF → 改名 → 分享去 WhatsApp / 下载到手机（不进系统） ---- */
+async function archiveScan(){const f=await scanDoc(L("扫描存档 PDF","Scan to PDF"),L("一张一张拍（会自动拉直 + 去影子）。可以调顺序、删页、补拍。拍完按「完成」合成一个 PDF。","Snap pages one by one (auto straighten + de-shadow). Reorder, delete, re-shoot. Done = one PDF."),"Scan");
+  if(f)await scanShare(f)}
+function scanShare(file){return new Promise(resolve=>{const ov=document.createElement("div");ov.id="scanShareOv";document.body.appendChild(ov);
+  const url=URL.createObjectURL(file),base=file.name.replace(/\.pdf$/i,"");
+  const close=()=>{URL.revokeObjectURL(url);ov.remove();resolve()};
+  const dl=nf=>{const a=document.createElement("a");a.href=URL.createObjectURL(nf);a.download=nf.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},3000)};
+  const named=()=>{let v=((ov.querySelector("#scanNm")||{}).value||"").trim().replace(/[\/\\:*?"<>|]+/g,"").slice(0,60)||base;if(!/\.pdf$/i.test(v))v+=".pdf";return new File([file],v,{type:"application/pdf"})};
+  ov.innerHTML=`<div class="scanbox"><div style="display:flex;align-items:center;gap:8px"><h3 style="margin:0">✅ ${L("扫描好了","Scan ready")}</h3><span style="flex:1"></span><button class="btn sec sm" data-a="x">✕</button></div>
+    <p class="mute" style="font-size:13px;margin:6px 0">${L("改个名字 → 分享去 WhatsApp，或下载到手机。只存手机，不进系统。","Rename → share to WhatsApp, or download. Phone only, not saved to the system.")}</p>
+    <label style="font-size:13px;display:block;margin-bottom:10px">${L("文件名","File name")}<br><span style="display:inline-flex;align-items:center;gap:4px;width:100%"><input id="scanNm" value="${esc(base)}" style="flex:1;padding:8px;border:1px solid var(--line,#ccc);border-radius:8px;background:var(--bg,#fff);color:inherit">.pdf</span></label>
+    <div class="actions" style="flex-wrap:wrap"><button class="btn" data-a="share">📤 ${L("分享 / WhatsApp","Share / WhatsApp")}</button><button class="btn sec" data-a="dl">⬇ ${L("下载到手机","Download")}</button><a class="btn sec" href="${url}" target="_blank" rel="noopener">👁 ${L("先看看","Preview")}</a><span style="flex:1"></span><button class="btn sec" data-a="x">${L("完成","Done")}</button></div></div>`;
+  ov.addEventListener("click",async e=>{const t=e.target.closest("button,a");if(!t)return;const a=t.dataset.a;
+    if(a==="x")return close();
+    if(a==="share"){const nf=named();try{if(navigator.canShare&&navigator.canShare({files:[nf]})){await navigator.share({files:[nf],title:nf.name});return}}catch(err){if(err&&err.name==="AbortError")return}
+      dl(nf);toast(L("这个手机不能直接分享，已下载；去「文件 / 相册」再分享去 WhatsApp","Can't share here — downloaded; share it from Files/Photos"));return}
+    if(a==="dl"){dl(named());toast(L("下载好了","Downloaded"))}})})}
 async function opvJpeg(x,i){const c=await opvCanvas(x,i,1.7);return await new Promise(r=>c.toBlob(r,"image/jpeg",0.72))}
 async function opvApply(){const go=OPV.files.filter(x=>OPV.take.has(x.name)&&["ok","warn"].includes(x.st));if(!go.length)return;
   const nNew=sum(go,x=>x.lines.filter(l=>!l.si).length);
