@@ -182,9 +182,9 @@ label.file{cursor:pointer}
 .dobig{font:700 26px/1.1 "IBM Plex Sans",system-ui,sans-serif;color:var(--amber);letter-spacing:.5px}
 td.arh{cursor:grab;touch-action:none;user-select:none;color:var(--mute,#8a93a3);font-size:16px;text-align:center;width:22px}
 tr.ardrag{opacity:.45}tr.arover-a td{box-shadow:inset 0 3px 0 var(--amber,#f5a623)}tr.arover-b td{box-shadow:inset 0 -3px 0 var(--amber,#f5a623)}
-#scanOv,#scanShareOv,#pickInvOv{position:fixed;inset:0;z-index:195;background:rgba(5,8,12,.88);display:flex;align-items:center;justify-content:center;padding:12px}
+#scanOv,#scanShareOv,#pickInvOv,#pendOv{position:fixed;inset:0;z-index:195;background:rgba(5,8,12,.88);display:flex;align-items:center;justify-content:center;padding:12px}
 #pickInvOv{z-index:196}
-#scanOv .scanbox,#scanShareOv .scanbox,#pickInvOv .scanbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;width:min(900px,100%);max-height:100%;overflow:auto}
+#scanOv .scanbox,#scanShareOv .scanbox,#pickInvOv .scanbox,#pendOv .scanbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;width:min(900px,100%);max-height:100%;overflow:auto}
 #scanOv .thumbs{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}
 #scanOv .th{position:relative;width:120px;text-align:center;font-size:12px}#scanOv .th img{width:120px;height:170px;object-fit:contain;background:#fff;border-radius:6px;border:1px solid var(--line);display:block}
 #scanOv .th .tb{display:flex;justify-content:center;gap:4px;margin-top:4px}
@@ -362,7 +362,7 @@ html,body{-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adj
 <div id="toast"></div>
 <script>
 /* ================= 设定 ================= */
-const APP_VER="2026-12-10g";
+const APP_VER="2026-12-10h";
 const SUPABASE_URL="https://pbxywtiisudjeudhudyl.supabase.co";
 const SUPABASE_KEY="sb_publishable_GFZ4RGuXk5VCaVw8npVVSg_KF6frnpv";
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -2426,7 +2426,7 @@ function invView(){
     ${(()=>{const pj=[...new Set(S.d.invoices.filter(i=>i.company===S.company&&(!F.customer||i.customer_id===F.customer)).map(i=>i.project).filter(Boolean))].sort();return pj.length?`<label class="f">Project<select onchange="S.invF.project=this.value;render()">${optList(pj.map(x=>[x,projLabel(x)]),F.project||"",L("全部","All"))}</select></label>`:""})()}
     <label class="f">${L("状态","Status")}<select onchange="S.invF.status=this.value;render()">${optList([["Unpaid",L("未付","Unpaid")],["Partial",L("部分付款","Partial")],["Paid",L("已付","Paid")],["Overdue",L("逾期","Overdue")],["CN","CN"]],F.status,L("全部","All"))}</select></label>
     ${sqBox("inv",L("Invoice No / 客户 / Project / 金额 / 日期","invoice no / customer / project / amount / date"))}
-    <button class="btn" onclick="openInvForm()">${L("新增 Invoice","New invoice")}</button><button class="btn sec" onclick="projBoard()">📊 ${L("Project 进度","Project progress")}</button><button class="btn sec" data-drop="suUp" onclick="suUp()">⬆ ${L("上传 Sales Invoice（PDF / zip）","Upload sales invoices")}</button>${isL3()?`<button class="btn sec" onclick="partnerBill()">↗ ${L("开单给 ETK","Bill ETK")}</button>`:""}<button class="btn sec" onclick="invScan()" title="${L("找出还没寄出、跟最新价钱/设定不一样的 invoice","Find unsent invoices that differ from the latest data")}">🔄 ${L("检查旧单要不要更新","Check old invoices")}</button><button class="btn sec" onclick="bulkPay()">💰 ${L("批量补记收款","Bulk record payments")}</button><button class="btn sec" onclick="monthEnd()">📦 ${L("月底文件包","Month-end pack")}</button><button class="btn sec" onclick="exportInv()">⬇ Excel</button></div>
+    <button class="btn" onclick="openInvForm()">${L("新增 Invoice","New invoice")}</button><button class="btn sec" onclick="projBoard()">📊 ${L("Project 进度","Project progress")}</button><button class="btn sec" data-drop="suUp" onclick="suUp()">⬆ ${L("上传 Sales Invoice（PDF / zip）","Upload sales invoices")}</button>${isL3()?`<button class="btn sec" onclick="partnerBill()">↗ ${L("开单给 ETK","Bill ETK")}</button>`:""}<button class="btn sec" onclick="invScan()" title="${L("找出还没寄出、跟最新价钱/设定不一样的 invoice","Find unsent invoices that differ from the latest data")}">🔄 ${L("检查旧单要不要更新","Check old invoices")}</button><button class="btn sec" onclick="bulkPay()">💰 ${L("批量补记收款","Bulk record payments")}</button><button class="btn sec" onclick="monthEnd()">📦 ${L("月底文件包","Month-end pack")}</button>${pendBtn()}<button class="btn sec" onclick="exportInv()">⬇ Excel</button></div>
   ${dfBar("inv",yearsOf(S.d.invoices,"invoice_date"))}${invSelBar()}
   ${rows.length?`<div class="tw"><table><thead><tr><th onclick="event.stopPropagation()"><input type="checkbox" ${rows.length&&rows.every(i=>S.invSel.has(i.id))?"checked":""} onchange="invSelAll(this.checked)"></th><th>No</th>${thS("inv","date","Invoice Date")}${thS("inv","no","Invoice No")}${thS("inv","cust",L("客户","Customer"))}<th>Description</th>
     ${thS("inv","sub","Amt before GST","num")}${thS("inv","gst","GST","num")}${thS("inv","total","Total","num")}${thS("inv","paid",L("已付","Paid"),"num")}${thS("inv","bal",L("余额","Balance"),"num")}
@@ -4718,6 +4718,26 @@ async function pendingAttachCheck(invId,invNo){const hits=pendingFor(invNo);if(!
   for(const p of hits){if(!confirm(L(`有一张待挂的扫描「${p.file_name||"PDF"}」，挂到 ${invNo} 吗？`,`A held scan "${p.file_name}" matches ${invNo} — attach it?`)))continue;
     const{error}=await sb.from("attachments").update({entity_type:"invoice",entity_id:invId,kind:SIGNED_KIND}).eq("id",p.id);
     if(error){toast(error.message);continue}p.entity_type="invoice";p.entity_id=invId;p.kind=SIGNED_KIND;toast(L(`已挂到 ${invNo}`,`Attached to ${invNo}`))}}
+function pendList(){return S.d.attachments.filter(a=>a.entity_type==="pending"&&String(a.kind||"").split("|")[0]===S.company).sort((a,b)=>String(b.created_at||"").localeCompare(String(a.created_at||"")))}
+function pendBtn(){const n=pendList().length;return n?`<button class="btn sec" onclick="pendOpen()">📌 ${L(`待挂 ${n}`,`Held ${n}`)}</button>`:""}
+function pendNoOf(a){return String(a.kind||"").split("|").slice(1).join("|")}
+function pendOpen(){const ov=document.createElement("div");ov.id="pendOv";document.body.appendChild(ov);
+  const close=()=>ov.remove();
+  const draw=()=>{const list=pendList();
+    ov.innerHTML=`<div class="scanbox"><div style="display:flex;align-items:center;gap:8px"><h3 style="margin:0">📌 ${L("待挂清单","Held scans")}</h3><span class="mute" style="font-size:13px">${L(`${list.length} 个`,`${list.length}`)}</span><span style="flex:1"></span><button class="btn sec sm" data-a="x">✕</button></div>
+      <p class="mute" style="font-size:12px;margin:6px 0">${L("扫描先存着，等你 create 对应号码的 invoice 时会自动提示挂上去。也可以在这里手动挂 / 删。","Held scans auto-attach when you create the matching invoice. Or attach / delete here.")}</p>
+      ${list.length?list.map(a=>`<div style="border:1px solid var(--line,#2a2a2a);border-radius:8px;padding:10px;margin-bottom:8px"><div><b>${esc(pendNoOf(a)||"—")}</b> <span class="mute" style="font-size:12px">· ${esc(a.file_name||"PDF")} · ${dmy(String(a.created_at||"").slice(0,10))}</span></div>
+        <div class="actions" style="flex-wrap:wrap;margin-top:6px"><button class="btn sec sm" data-view="${a.id}">👁 ${L("看","View")}</button><button class="btn sec sm" data-att="${a.id}">📎 ${L("挂到 Invoice","Attach")}</button><button class="btn sec sm" data-del="${a.id}">🗑 ${L("删掉","Delete")}</button></div></div>`).join("")
+      :`<p class="mute" style="padding:10px">${L("没有待挂的","Nothing held")}</p>`}</div>`};
+  ov.addEventListener("click",async e=>{const t=e.target.closest("[data-a],[data-view],[data-att],[data-del]");if(!t&&e.target===ov)return close();if(!t)return;
+    if(t.dataset.a==="x")return close();
+    if(t.dataset.view)return openAtt(t.dataset.view);
+    if(t.dataset.del){await delAtt(t.dataset.del);draw();return}
+    if(t.dataset.att){const a=S.d.attachments.find(x=>x.id===t.dataset.att);if(!a)return;const pick=await pickInvoice(pendNoOf(a));if(!pick)return;if(pick.pending)return toast(L("选一张已经存在的 invoice","Pick an existing invoice"));
+      if(signedOf(pick)&&!confirm(L(`${pick.invoice_no} 已经有附件，要换成这个吗？`,`${pick.invoice_no} already has a file — replace?`)))return;
+      const{error}=await sb.from("attachments").update({entity_type:"invoice",entity_id:pick.id,kind:SIGNED_KIND}).eq("id",a.id);
+      if(error)return toast(error.message);a.entity_type="invoice";a.entity_id=pick.id;a.kind=SIGNED_KIND;toast(L(`已挂到 ${pick.invoice_no}`,`Attached to ${pick.invoice_no}`));render();draw()}});
+  draw()}
 /* 扫描的页里读 DO → 进「批量导入」同一套预览 + 入库（人工核对后确定） */
 async function scanDoImport(pages){if(!pages||!pages.length)return;
   const ov=document.createElement("div");ov.id="doImpOv";ov.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9998;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:max(14px,env(safe-area-inset-top)) 14px max(16px,env(safe-area-inset-bottom))";
