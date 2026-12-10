@@ -182,8 +182,9 @@ label.file{cursor:pointer}
 .dobig{font:700 26px/1.1 "IBM Plex Sans",system-ui,sans-serif;color:var(--amber);letter-spacing:.5px}
 td.arh{cursor:grab;touch-action:none;user-select:none;color:var(--mute,#8a93a3);font-size:16px;text-align:center;width:22px}
 tr.ardrag{opacity:.45}tr.arover-a td{box-shadow:inset 0 3px 0 var(--amber,#f5a623)}tr.arover-b td{box-shadow:inset 0 -3px 0 var(--amber,#f5a623)}
-#scanOv{position:fixed;inset:0;z-index:195;background:rgba(5,8,12,.88);display:flex;align-items:center;justify-content:center;padding:12px}
-#scanOv .scanbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;width:min(900px,100%);max-height:100%;overflow:auto}
+#scanOv,#scanShareOv,#pickInvOv{position:fixed;inset:0;z-index:195;background:rgba(5,8,12,.88);display:flex;align-items:center;justify-content:center;padding:12px}
+#pickInvOv{z-index:196}
+#scanOv .scanbox,#scanShareOv .scanbox,#pickInvOv .scanbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;width:min(900px,100%);max-height:100%;overflow:auto}
 #scanOv .thumbs{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}
 #scanOv .th{position:relative;width:120px;text-align:center;font-size:12px}#scanOv .th img{width:120px;height:170px;object-fit:contain;background:#fff;border-radius:6px;border:1px solid var(--line);display:block}
 #scanOv .th .tb{display:flex;justify-content:center;gap:4px;margin-top:4px}
@@ -361,7 +362,7 @@ html,body{-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adj
 <div id="toast"></div>
 <script>
 /* ================= 设定 ================= */
-const APP_VER="2026-12-10b";
+const APP_VER="2026-12-10c";
 const SUPABASE_URL="https://pbxywtiisudjeudhudyl.supabase.co";
 const SUPABASE_KEY="sb_publishable_GFZ4RGuXk5VCaVw8npVVSg_KF6frnpv";
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -794,7 +795,8 @@ function doImpParse(){const raw=(document.getElementById("doImpTxt")?.value||"")
   if(!map.includes("do_no")&&!map.includes("date")){prev.innerHTML=`<span class="tag warn">${L("看不懂表头，请用工具箱「复制全部」或下载 CSV","Unrecognised header")}</span>`;return}
   const rows=L0.slice(1).map(split).map(cells=>{const o={};map.forEach((k,i)=>{if(k)o[k]=(cells[i]||"").trim()});
     return{do_no:(o.do_no||"").replace(/[^0-9A-Za-z\-\/]/g,"").trim(),date:o.date?(dateIn2(o.date)||""):"",custRaw:o.cust||"",customer_id:o.cust?matchCustName(o.cust):"",service:impService(o.desc||""),plate:impPlate(o.plate||""),tfrom:normTime(o.tfrom||""),tto:normTime(o.tto||""),from:o.from||"",to:o.to||"",desc:o.desc||""}});
-  DIMP={rows};
+  DIMP={rows};doImpPreview()}
+function doImpPreview(){const rows=(DIMP&&DIMP.rows)||[],prev=document.getElementById("doImpPrev");if(!prev)return;
   const exist=new Set(S.d.delivery_orders.filter(d=>d.company===S.company).map(d=>String(d.do_no).trim()));let okc=0;
   const trs=rows.map(r=>{const dn=String(r.do_no).trim(),dup=exist.has(dn),noDo=!dn;if(!dup&&!noDo)okc++;
     const stat=noDo?`<span class="tag bad">${L("没号","No no")}</span>`:dup?`<span class="tag warn">${L("已存在","Dup")}</span>`:!r.customer_id?`<span class="tag warn">${L("客户?","Cust?")}</span>`:`<span class="tag ok">✓</span>`;
@@ -4681,7 +4683,7 @@ function scanShare(file,pages){return new Promise(resolve=>{let url=URL.createOb
     <p class="mute" style="font-size:13px;margin:6px 0">${L("改个名字 → 分享去 WhatsApp / 下载（只存手机），或挂到一张 Invoice（会进系统）。","Rename → share to WhatsApp / download (phone only), or attach to an invoice (goes into the system).")}</p>
     <label style="font-size:13px;display:block;margin-bottom:10px">${L("文件名","File name")}<br><span style="display:inline-flex;align-items:center;gap:4px;width:100%"><input id="scanNm" value="${esc(base)}" style="flex:1;padding:8px;border:1px solid var(--line,#ccc);border-radius:8px;background:var(--bg,#fff);color:inherit">.pdf</span></label>
     <div class="actions" style="flex-wrap:wrap"><button class="btn" data-a="share">📤 ${L("分享 / WhatsApp","Share / WhatsApp")}</button><button class="btn sec" data-a="dl">⬇ ${L("下载到手机","Download")}</button>${pages&&pages.length?`<button class="btn sec" data-a="more">➕ ${L("再加几页","Add pages")}</button>`:""}<a class="btn sec" href="${url}" target="_blank" rel="noopener">👁 ${L("先看看","Preview")}</a></div>
-    <div class="actions" style="flex-wrap:wrap;margin-top:8px"><button class="btn sec" data-a="inv">📎 ${L("挂到 Invoice","Attach to invoice")}</button><span style="flex:1"></span><button class="btn sec" data-a="x">${L("完成","Done")}</button></div></div>`;
+    <div class="actions" style="flex-wrap:wrap;margin-top:8px">${pages&&pages.length?`<button class="btn sec" data-a="readdo">📥 ${L("读里面的 DO 录入","Read DOs into system")}</button>`:""}<button class="btn sec" data-a="inv">📎 ${L("挂到 Invoice","Attach to invoice")}</button><span style="flex:1"></span><button class="btn sec" data-a="x">${L("完成","Done")}</button></div></div>`;
   ov.addEventListener("click",async e=>{const t=e.target.closest("button,a");if(!t)return;const a=t.dataset.a;
     if(a==="x")return close();
     if(a==="share"){const nf=named();try{if(navigator.canShare&&navigator.canShare({files:[nf]})){await navigator.share({files:[nf],title:nf.name});return}}catch(err){if(err&&err.name==="AbortError")return}
@@ -4689,9 +4691,27 @@ function scanShare(file,pages){return new Promise(resolve=>{let url=URL.createOb
     if(a==="dl"){dl(named());toast(L("下载好了","Downloaded"));return}
     if(a==="more"){const r=await scanDoc(L("扫描存档 PDF","Scan to PDF"),L("补拍几页（原来的都在，可以调顺序、删）。拍完按「完成」。","Add pages (existing ones kept — reorder/delete OK). Tap Done."),"Scan",{seed:pages,pages:true});
       if(r){URL.revokeObjectURL(url);ov.remove();return resolve(await scanShare(r.file,r.pages))}return}
+    if(a==="readdo"){await scanDoImport(pages);return}
     if(a==="inv"){const nf=named();const inv=await pickInvoice(base);if(!inv)return;
       if(signedOf(inv)&&!confirm(L(`${inv.invoice_no} 已经有附件，要换成这个扫描吗？`,`${inv.invoice_no} already has an attachment — replace it?`)))return;
       try{toast(L("挂上去中…","Attaching…"));await attUploadFile("invoice",inv.id,nf,SIGNED_KIND);toast(L(`已挂到 ${inv.invoice_no}`,`Attached to ${inv.invoice_no}`));render();close()}catch(err){toast(err.message||String(err))}}})})}
+/* 扫描的页里读 DO → 进「批量导入」同一套预览 + 入库（人工核对后确定） */
+async function scanDoImport(pages){if(!pages||!pages.length)return;
+  const ov=document.createElement("div");ov.id="doImpOv";ov.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9998;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:14px";
+  ov.innerHTML=`<div style="background:var(--card,#fff);color:inherit;max-width:920px;width:100%;border-radius:12px;padding:14px" onclick="event.stopPropagation()">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><h3 style="margin:0;flex:1">📥 ${L("读扫描里的 DO","Read DOs from scan")}</h3><button class="btn sec sm" onclick="document.getElementById('doImpOv').remove()">✕</button></div>
+    <p class="mute" style="font-size:13px;margin:.2em 0">${L("每一页读成一张 DO（号码 / 日期 / 客户 / 车牌 / 时间）。读完核对，再按「确定导入」。手写的一定要核对。","Each page → one DO. Check before importing — verify handwriting.")}</p>
+    <div id="doImpPrev" style="font-size:13px"><span class="tag mute">${L("读取中…","Reading…")}</span></div>
+    <div style="margin:8px 0"><button class="btn" id="doImpGoBtn" onclick="doImpGo()" disabled>${L("确定导入","Import")}</button></div></div>`;
+  ov.onclick=()=>ov.remove();document.body.appendChild(ov);
+  const prev=document.getElementById("doImpPrev"),rows=[];
+  for(let i=0;i<pages.length;i++){if(prev)prev.innerHTML=`<span class="tag mute">${L(`读取中 ${i+1}/${pages.length}…`,`Reading ${i+1}/${pages.length}…`)}</span>`;
+    let red=[];try{red=await redNumsFromFile(pages[i])}catch(e){}
+    let lines=[];try{lines=(await readDocLines(pages[i],1)).lines||[]}catch(e){}
+    const r=parseDO(lines,red);
+    rows.push({do_no:String(r.do_no||"").replace(/[^0-9A-Za-z\-\/]/g,"").trim(),date:r.date||"",custRaw:"",customer_id:r.cust||"",service:impService(r.desc||""),plate:r.plate||"",tfrom:normTime(r.tfrom||""),tto:normTime(r.tto||""),from:r.from||"",to:"",desc:r.desc||""})}
+  if(!document.getElementById("doImpOv"))return;
+  DIMP={rows};doImpPreview()}
 /* 选一张 invoice 来挂（先用文件名里的单号猜，可搜） */
 function pickInvoice(guess){return new Promise(resolve=>{const ov=document.createElement("div");ov.id="pickInvOv";document.body.appendChild(ov);
   const all=S.d.invoices.filter(i=>i.company===S.company&&i.status!=="Cancelled").sort((a,b)=>String(b.invoice_date||"").localeCompare(String(a.invoice_date||"")));
