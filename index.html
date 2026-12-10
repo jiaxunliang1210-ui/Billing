@@ -362,7 +362,7 @@ html,body{-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adj
 <div id="toast"></div>
 <script>
 /* ================= 设定 ================= */
-const APP_VER="2026-12-10f";
+const APP_VER="2026-12-10g";
 const SUPABASE_URL="https://pbxywtiisudjeudhudyl.supabase.co";
 const SUPABASE_KEY="sb_publishable_GFZ4RGuXk5VCaVw8npVVSg_KF6frnpv";
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -802,9 +802,10 @@ function doImpPreview(){const rows=(DIMP&&DIMP.rows)||[],prev=document.getElemen
   const stat=r=>{const dn=String(r.do_no||"").trim();return !dn?`<span class="tag bad">${L("没号","No no")}</span>`:exist.has(dn)?`<span class="tag warn">${L("已存在","Dup")}</span>`:!r.customer_id?`<span class="tag warn">${L("客户?","Cust?")}</span>`:`<span class="tag ok">✓</span>`};
   const okc=()=>rows.filter(r=>{const dn=String(r.do_no||"").trim();return dn&&!exist.has(dn)}).length;
   const inp=(i,k,v,w)=>`<input data-i="${i}" data-k="${k}" value="${esc(v||"")}" style="width:${w};max-width:100%;padding:4px 6px;border:1px solid var(--line,#ccc);border-radius:6px;background:var(--bg,#fff);color:inherit;font-size:12px">`;
-  const trs=rows.map((r,i)=>`<tr data-row="${i}"><td>${inp(i,"do_no",r.do_no,"72px")}</td><td>${inp(i,"date",r.date,"96px")}</td><td>${r.customer_id?esc(custName(r.customer_id)):`<span class="mute">${esc(r.custRaw||"—")}</span>`}</td><td>${esc(r.plate)}</td><td>${esc(r.service)}</td><td>${esc(r.tfrom)}${r.tto?"-"+esc(r.tto):""}</td><td class="st">${stat(r)}</td></tr>`).join("");
+  const cutC=s=>`<span style="display:inline-block;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom">${s}</span>`;
+  const trs=rows.map((r,i)=>`<tr data-row="${i}"><td>${inp(i,"do_no",r.do_no,"66px")}</td><td>${inp(i,"date",r.date,"92px")}</td><td title="${r.customer_id?esc(custName(r.customer_id)):esc(r.custRaw||"")}">${r.customer_id?cutC(esc(custName(r.customer_id))):`<span class="mute">${cutC(esc(r.custRaw||"—"))}</span>`}</td><td>${esc(r.plate)}</td><td>${esc(r.service)}</td><td style="white-space:nowrap">${esc(r.tfrom)}${r.tto?"-"+esc(r.tto):""}</td><td class="st">${stat(r)}</td></tr>`).join("");
   prev.innerHTML=`<p class="mute" style="margin:.4em 0" id="doImpCount"></p>
-    <div style="border:1px solid var(--line,#ccc);border-radius:8px"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th>DO</th><th>日期</th><th>客户</th><th>车</th><th>Service</th><th>时间</th><th></th></tr></thead><tbody>${trs}</tbody></table></div>`;
+    <div style="border:1px solid var(--line,#ccc);border-radius:8px;overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th>DO</th><th>日期</th><th>客户</th><th>车</th><th>Service</th><th>时间</th><th></th></tr></thead><tbody>${trs}</tbody></table></div>`;
   const upd=()=>{const c=okc(),cnt=document.getElementById("doImpCount");if(cnt)cnt.textContent=L(`${rows.length} 行，可导入 ${c} 张（号码空的自己填；重复会跳过；客户? 导入后自己选）`,`${rows.length} rows, ${c} importable — type missing DO nos`);const gb=document.getElementById("doImpGoBtn");if(gb)gb.disabled=c===0};
   prev.oninput=e=>{const el=e.target;if(el.dataset==null||el.dataset.i==null)return;const i=+el.dataset.i,k=el.dataset.k;
     if(k==="do_no"){const v=el.value.replace(/[^0-9A-Za-z\-\/]/g,"");if(v!==el.value){const p=el.selectionStart;el.value=v;try{el.setSelectionRange(p-1,p-1)}catch(_){}}rows[i].do_no=v}
@@ -4661,7 +4662,9 @@ function scanDoc(title,hint,base,opt){opt=opt||{};return new Promise(resolve=>{c
       ${busy?`<p class="mute">${L("处理中…","Processing…")}</p>`:""}</div>`};
   const close=v=>{urls.forEach(u=>URL.revokeObjectURL(u));ov.remove();resolve(v)};
   ov.addEventListener("change",async e=>{const inp=e.target;if(inp.type!=="file")return;const fs=[...inp.files];inp.value="";if(!fs.length)return;busy=true;draw();
-    try{for(const f of fs){const b=await cropImage(f,L(`第 ${pages.length+1} 页`,`Page ${pages.length+1}`));if(b)pages.push(b)}}finally{busy=false;draw()}});
+    try{for(const f of fs){let src=f;try{const sm=await compressImage(f,3000,0.9);if(sm&&sm.size)src=sm}catch(e){}
+      let b=null;try{b=await cropImage(src,L(`第 ${pages.length+1} 页`,`Page ${pages.length+1}`))}catch(e){try{b=await compressImage(f,2200,0.82)}catch(_){b=f}toast(L("这张处理慢，已保留","Page kept"))}
+      if(b)pages.push(b);draw()}}finally{busy=false;draw()}});
   ov.addEventListener("click",async e=>{const t=e.target.closest("button");if(!t)return;
     if(t.dataset.a==="x"){if(!pages.length||confirm(L("不要这些照片？","Discard these photos?")))close(null);return}
     if(t.dataset.del!=null){pages.splice(+t.dataset.del,1);draw();return}
@@ -5797,11 +5800,11 @@ function cropImage(blob,title,big){return new Promise(resolve=>{
       h.addEventListener("pointerup",()=>drag=null)});
     const finish=async ok=>{if(!ok){ov.remove();URL.revokeObjectURL(url);return resolve(null)}
       const btn=ov.querySelector('[data-a="ok"]');if(btn){btn.disabled=true;btn.textContent=L("处理中…","Processing…")}await new Promise(r=>setTimeout(r,30));
-      const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),qw=(dist(Q[0],Q[1])+dist(Q[3],Q[2]))/2,qh=(dist(Q[0],Q[3])+dist(Q[1],Q[2]))/2,r=qh/qw;
-      let W,H;if(r>1.25&&r<1.6){W=1654;H=2340}else if(r<0.8&&r>0.62){W=2340;H=1654}else{const s=2340/Math.max(qw,qh);W=Math.round(qw*Math.min(s,1.6));H=Math.round(qh*Math.min(s,1.6))}
-      const isRect=Q[0][0]===Q[3][0]&&Q[0][1]===Q[1][1]&&Q[1][0]===Q[2][0]&&Q[3][1]===Q[2][1];
-      let out=warpQuad(full,Q,W,H);out=scanFilter(out,mode);
-      const b=await canvasJpeg(out,0.85);ov.remove();URL.revokeObjectURL(url);resolve(b)};
+      try{const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),qw=(dist(Q[0],Q[1])+dist(Q[3],Q[2]))/2,qh=(dist(Q[0],Q[3])+dist(Q[1],Q[2]))/2,r=qh/qw;
+        let W,H;if(r>1.25&&r<1.6){W=1654;H=2340}else if(r<0.8&&r>0.62){W=2340;H=1654}else{const s=2340/Math.max(qw,qh);W=Math.round(qw*Math.min(s,1.6));H=Math.round(qh*Math.min(s,1.6))}
+        let out=warpQuad(full,Q,W,H);out=scanFilter(out,mode);
+        const b=await canvasJpeg(out,0.85);ov.remove();URL.revokeObjectURL(url);resolve(b)}
+      catch(err){try{ov.remove()}catch(_){}URL.revokeObjectURL(url);toast(L("这张处理慢，用原图保留（不会丢）","Kept original for this page"));let fb=blob;try{fb=await compressImage(blob,2200,0.82)||blob}catch(_){}resolve(fb)}};
     ov.querySelector(".actions").addEventListener("click",e=>{const bt=e.target.closest("button");if(!bt)return;const m=bt.dataset.m;
       if(m){mode=m;setPref("scanMode2",m);ov.querySelectorAll("[data-m]").forEach(x=>x.classList.toggle("sec",x.dataset.m!==m));return}
       const a=bt.dataset.a;if(!a)return;
