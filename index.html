@@ -362,7 +362,7 @@ html,body{-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adj
 <div id="toast"></div>
 <script>
 /* ================= 设定 ================= */
-const APP_VER="2026-12-14c";
+const APP_VER="2026-12-14d";
 const SUPABASE_URL="https://pbxywtiisudjeudhudyl.supabase.co";
 const SUPABASE_KEY="sb_publishable_GFZ4RGuXk5VCaVw8npVVSg_KF6frnpv";
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -811,9 +811,10 @@ function projLookup(){const cnt={},disp={},nz=s=>String(s||"").toUpperCase().rep
   for(const d of S.d.invoices){if(d.company===S.company)add(d.project,d.customer_id)}
   for(const p of (S.d.projects||[])){const k=nz(p.code);if(k.length>=4&&!disp[k])disp[k]=p.code}
   const pmap={};for(const k in cnt){let b="",bc=-1;for(const c in cnt[k])if(cnt[k][c]>bc){bc=cnt[k][c];b=c}pmap[k]=b}
+  for(const p of (S.d.projects||[])){const k=nz(p.code);if(k.length>=4&&p.customer_id&&!(p.company&&p.company!==S.company))pmap[k]=p.customer_id}
   return{pmap,disp,codes:Object.keys(disp).sort((a,b)=>b.length-a.length),nz}}
 function detectProj(text,PL){const t=PL.nz(text);for(const c of PL.codes)if(t.includes(c))return c;return""}
-function applyProj(row,PL){const pk=detectProj([row.custRaw,row.desc,row.from,row.to].join(" "),PL);if(pk){row.project=PL.disp[pk]||"";if(!row.customer_id&&PL.pmap[pk])row.customer_id=PL.pmap[pk]}return row}
+function applyProj(row,PL){const pk=detectProj([row.custRaw,row.desc,row.from,row.to].join(" "),PL);if(pk){row.project=PL.disp[pk]||"";if(PL.pmap[pk])row.customer_id=PL.pmap[pk]}return row}
 function doImpParse(){const raw=(document.getElementById("doImpTxt")?.value||"").replace(/^﻿/,"").trim(),prev=document.getElementById("doImpPrev");
   if(!raw){prev.innerHTML=`<span class="tag warn">${L("先贴内容","Paste first")}</span>`;return}
   const L0=raw.split(/\r?\n/).filter(x=>x.trim());if(L0.length<2){prev.innerHTML=`<span class="tag warn">${L("至少要有表头 + 一行","Need header + rows")}</span>`;return}
