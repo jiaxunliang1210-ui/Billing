@@ -362,7 +362,7 @@ html,body{-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adj
 <div id="toast"></div>
 <script>
 /* ================= 设定 ================= */
-const APP_VER="2026-12-14b";
+const APP_VER="2026-12-14c";
 const SUPABASE_URL="https://pbxywtiisudjeudhudyl.supabase.co";
 const SUPABASE_KEY="sb_publishable_GFZ4RGuXk5VCaVw8npVVSg_KF6frnpv";
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -776,9 +776,15 @@ function matchCustName(name){const N=" "+normCo(name)+" ";let id="",bl=0;
 function impService(desc){const names=svcNames(),u=(desc||"").toUpperCase(),pick=re=>names.find(n=>re.test(n.toUpperCase()));
   const s=/CRANE/.test(u)?pick(/CRANE/):/TIPPER|SAND|EARTH|HARDCORE|DISPOSAL/.test(u)?pick(/TIPPER/):/VMS/.test(u)?pick(/VMS/):/TMA/.test(u)?pick(/TMA/):null;
   return s||names[0]||"TMA"}
+function lev(a,b){const m=a.length,n=b.length;if(!m)return n;if(!n)return m;let p=Array.from({length:n+1},(_,i)=>i);for(let i=1;i<=m;i++){let prev=p[0];p[0]=i;for(let j=1;j<=n;j++){const t=p[j];p[j]=Math.min(p[j]+1,p[j-1]+1,prev+(a[i-1]===b[j-1]?0:1));prev=t}}return p[n]}
+function plateFold(s){return String(s||"").replace(/S/g,"5").replace(/Z/g,"2").replace(/[OQ]/g,"0").replace(/[ILJ]/g,"1").replace(/B/g,"8").replace(/G/g,"6")}
 function impPlate(raw){const tk=String(raw||"").toUpperCase().replace(/[^A-Z0-9]/g,"");if(tk.length<3)return raw||"";
-  const known=S.d.vehicles.map(v=>({raw:v.plate,k:String(v.plate||"").toUpperCase().replace(/[^A-Z0-9]/g,"")}));
-  const hit=known.find(v=>v.k===tk)||known.find(v=>v.k&&(v.k.includes(tk)||tk.includes(v.k))&&Math.abs(v.k.length-tk.length)<=1);
+  const known=S.d.vehicles.filter(v=>!(v.company&&v.company!==S.company)).map(v=>({raw:v.plate,k:String(v.plate||"").toUpperCase().replace(/[^A-Z0-9]/g,"")}));
+  let hit=known.find(v=>v.k===tk);if(hit)return hit.raw;
+  const ft=plateFold(tk);hit=known.find(v=>plateFold(v.k)===ft);if(hit)return hit.raw;
+  let best=null,bd=99,ties=0;for(const v of known){const d=lev(ft,plateFold(v.k));if(d<bd){bd=d;best=v;ties=1}else if(d===bd)ties++}
+  if(best&&bd<=1&&ties===1)return best.raw;
+  hit=known.find(v=>v.k&&(v.k.includes(tk)||tk.includes(v.k))&&Math.abs(v.k.length-tk.length)<=1);
   return hit?hit.raw:(raw||"")}
 function doImport(){const ov=document.createElement("div");ov.id="doImpOv";
   ov.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9998;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:max(14px,env(safe-area-inset-top)) 14px max(16px,env(safe-area-inset-bottom))";
@@ -821,16 +827,21 @@ function doImpPreview(){const rows=(DIMP&&DIMP.rows)||[],prev=document.getElemen
   const exist=new Set(S.d.delivery_orders.filter(d=>d.company===S.company).map(d=>String(d.do_no).trim()));
   const stat=r=>{const dn=String(r.do_no||"").trim();return !dn?`<span class="tag bad">${L("没号","No no")}</span>`:exist.has(dn)?`<span class="tag warn">${L("已存在","Dup")}</span>`:!r.customer_id?`<span class="tag warn">${L("客户?","Cust?")}</span>`:`<span class="tag ok">✓</span>`};
   const okc=()=>rows.filter(r=>{const dn=String(r.do_no||"").trim();return dn&&!exist.has(dn)}).length;
+  const custs=S.d.customers.filter(c=>!(c.company&&c.company!==S.company));
   const inp=(i,k,v,w)=>`<input data-i="${i}" data-k="${k}" value="${esc(v||"")}" style="width:${w};max-width:100%;padding:4px 6px;border:1px solid var(--line,#ccc);border-radius:6px;background:var(--bg,#fff);color:inherit;font-size:12px">`;
-  const cutC=s=>`<span style="display:inline-block;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom">${s}</span>`;
-  const trs=rows.map((r,i)=>`<tr data-row="${i}"><td>${inp(i,"do_no",r.do_no,"66px")}</td><td>${inp(i,"date",r.date,"92px")}</td><td title="${r.customer_id?esc(custName(r.customer_id)):esc(r.custRaw||"")}">${r.customer_id?cutC(esc(custName(r.customer_id))):`<span class="mute">${cutC(esc(r.custRaw||"—"))}</span>`}${r.project?`<span class="mute" style="font-size:11px"> · ${esc(r.project)}</span>`:""}${r.img&&ZIMG[r.img]?' 📷':''}</td><td>${esc(r.plate)}</td><td>${esc(r.service)}</td><td style="white-space:nowrap">${esc(r.tfrom)}${r.tto?"-"+esc(r.tto):""}</td><td class="st">${stat(r)}</td></tr>`).join("");
+  const custInp=(i,r)=>`<input data-i="${i}" data-k="custpick" list="impCustDL" value="${esc(r.customer_id?custName(r.customer_id):(r.custRaw||""))}" placeholder="${L("选客户","pick")}" style="width:150px;max-width:100%;padding:4px 6px;border:1px solid var(--line,${r.customer_id?'#ccc':'#e0a500'});border-radius:6px;background:var(--bg,#fff);color:inherit;font-size:12px">${r.project?`<span class="mute" style="font-size:11px"> ·${esc(r.project)}</span>`:""}${r.img&&ZIMG[r.img]?' 📷':''}`;
+  const trs=rows.map((r,i)=>`<tr data-row="${i}"><td>${inp(i,"do_no",r.do_no,"66px")}</td><td>${inp(i,"date",r.date,"92px")}</td><td>${custInp(i,r)}</td><td>${inp(i,"plate",r.plate,"82px")}</td><td>${esc(r.service)}</td><td style="white-space:nowrap">${esc(r.tfrom)}${r.tto?"-"+esc(r.tto):""}</td><td class="st">${stat(r)}</td></tr>`).join("");
   prev.innerHTML=`<p class="mute" style="margin:.4em 0" id="doImpCount"></p>
+    <datalist id="impCustDL">${custs.map(c=>`<option value="${esc(c.name)}"></option>`).join("")}</datalist>
     <div style="border:1px solid var(--line,#ccc);border-radius:8px;overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th>DO</th><th>日期</th><th>客户</th><th>车</th><th>Service</th><th>时间</th><th></th></tr></thead><tbody>${trs}</tbody></table></div>`;
-  const upd=()=>{const c=okc(),cnt=document.getElementById("doImpCount");if(cnt)cnt.textContent=L(`${rows.length} 行，可导入 ${c} 张（号码空的自己填；重复会跳过；客户? 导入后自己选）`,`${rows.length} rows, ${c} importable — type missing DO nos`);const gb=document.getElementById("doImpGoBtn");if(gb)gb.disabled=c===0};
-  prev.oninput=e=>{const el=e.target;if(el.dataset==null||el.dataset.i==null)return;const i=+el.dataset.i,k=el.dataset.k;
+  const upd=()=>{const c=okc(),cnt=document.getElementById("doImpCount");if(cnt)cnt.textContent=L(`${rows.length} 行，可导入 ${c} 张（号码空的自己填；车号/客户可改；重复会跳过）`,`${rows.length} rows, ${c} importable — edit DO/plate/customer as needed`);const gb=document.getElementById("doImpGoBtn");if(gb)gb.disabled=c===0};
+  const apply=el=>{if(!el||el.dataset==null||el.dataset.i==null)return;const i=+el.dataset.i,k=el.dataset.k;
     if(k==="do_no"){const v=el.value.replace(/[^0-9A-Za-z\-\/]/g,"");if(v!==el.value){const p=el.selectionStart;el.value=v;try{el.setSelectionRange(p-1,p-1)}catch(_){}}rows[i].do_no=v}
     else if(k==="date"){rows[i].date=dateIn2(el.value)||el.value.trim()}
+    else if(k==="plate"){rows[i].plate=el.value.trim()}
+    else if(k==="custpick"){const v=el.value.trim();const c=custs.find(x=>x.name===v)||custs.find(x=>normCo(x.name)===normCo(v));rows[i].customer_id=c?c.id:"";rows[i].custRaw=v;el.style.borderColor=c?"#ccc":"#e0a500"}
     const td=prev.querySelector(`tr[data-row="${i}"] .st`);if(td)td.innerHTML=stat(rows[i]);upd()};
+  prev.oninput=e=>apply(e.target);prev.onchange=e=>apply(e.target);
   upd()}
 function impRow(g){const row={company:S.company,do_date:g.do_date,customer_id:g.customer_id||null,project:g.project||null,service:g.service,shift:g.shift,plate:g.plate||null,
     do_no:String(g.do_no).trim(),customer_po:null,start_time:g.start_time||null,end_time:g.end_time||null,from_loc:g.from_loc||null,to_loc:g.to_loc||null,
