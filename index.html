@@ -362,7 +362,7 @@ html,body{-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adj
 <div id="toast"></div>
 <script>
 /* ================= 设定 ================= */
-const APP_VER="2026-12-11b";
+const APP_VER="2026-12-14a";
 const SUPABASE_URL="https://pbxywtiisudjeudhudyl.supabase.co";
 const SUPABASE_KEY="sb_publishable_GFZ4RGuXk5VCaVw8npVVSg_KF6frnpv";
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -789,13 +789,24 @@ function doImport(){const ov=document.createElement("div");ov.id="doImpOv";
     <div id="doImpPrev" style="font-size:13px"></div></div>`;
   ov.onclick=()=>ov.remove();document.body.appendChild(ov)}
 function doImpFile(input){const f=input.files&&input.files[0];input.value="";if(!f)return;const r=new FileReader();r.onload=()=>{const t=document.getElementById("doImpTxt");if(t)t.value=String(r.result||"");doImpParse()};r.readAsText(f)}
+/* 项目代号 → 客户 对照（从已有 DO/invoice 学）；读到 TR370 这种就自动填客户 + project */
+function projLookup(){const cnt={},disp={},nz=s=>String(s||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+  const add=(code,cust)=>{const k=nz(code);if(k.length<4)return;if(!disp[k])disp[k]=String(code).trim();if(cust){(cnt[k]=cnt[k]||{})[cust]=(cnt[k][cust]||0)+1}};
+  for(const d of S.d.delivery_orders){if(d.company===S.company)add(d.project,d.customer_id)}
+  for(const d of S.d.invoices){if(d.company===S.company)add(d.project,d.customer_id)}
+  for(const p of (S.d.projects||[])){const k=nz(p.code);if(k.length>=4&&!disp[k])disp[k]=p.code}
+  const pmap={};for(const k in cnt){let b="",bc=-1;for(const c in cnt[k])if(cnt[k][c]>bc){bc=cnt[k][c];b=c}pmap[k]=b}
+  return{pmap,disp,codes:Object.keys(disp).sort((a,b)=>b.length-a.length),nz}}
+function detectProj(text,PL){const t=PL.nz(text);for(const c of PL.codes)if(t.includes(c))return c;return""}
+function applyProj(row,PL){const pk=detectProj([row.custRaw,row.desc,row.from,row.to].join(" "),PL);if(pk){row.project=PL.disp[pk]||"";if(!row.customer_id&&PL.pmap[pk])row.customer_id=PL.pmap[pk]}return row}
 function doImpParse(){const raw=(document.getElementById("doImpTxt")?.value||"").replace(/^﻿/,"").trim(),prev=document.getElementById("doImpPrev");
   if(!raw){prev.innerHTML=`<span class="tag warn">${L("先贴内容","Paste first")}</span>`;return}
   const L0=raw.split(/\r?\n/).filter(x=>x.trim());if(L0.length<2){prev.innerHTML=`<span class="tag warn">${L("至少要有表头 + 一行","Need header + rows")}</span>`;return}
   const tab=L0[0].includes("\t"),split=l=>tab?l.split("\t"):csvLine(l),hs=split(L0[0]).map(x=>x.trim()),map=hs.map(impField);
   if(!map.includes("do_no")&&!map.includes("date")){prev.innerHTML=`<span class="tag warn">${L("看不懂表头，请用工具箱「复制全部」或下载 CSV","Unrecognised header")}</span>`;return}
+  const PL=projLookup();
   const rows=L0.slice(1).map(split).map(cells=>{const o={};map.forEach((k,i)=>{if(k)o[k]=(cells[i]||"").trim()});
-    return{do_no:(o.do_no||"").replace(/[^0-9A-Za-z\-\/]/g,"").trim(),date:o.date?(dateIn2(o.date)||""):"",custRaw:o.cust||"",customer_id:o.cust?matchCustName(o.cust):"",service:impService(o.desc||""),plate:impPlate(o.plate||""),tfrom:normTime(o.tfrom||""),tto:normTime(o.tto||""),from:o.from||"",to:o.to||"",desc:o.desc||""}});
+    return applyProj({do_no:(o.do_no||"").replace(/[^0-9A-Za-z\-\/]/g,"").trim(),date:o.date?(dateIn2(o.date)||""):"",custRaw:o.cust||"",customer_id:o.cust?matchCustName(o.cust):"",project:"",service:impService(o.desc||""),plate:impPlate(o.plate||""),tfrom:normTime(o.tfrom||""),tto:normTime(o.tto||""),from:o.from||"",to:o.to||"",desc:o.desc||""},PL)});
   DIMP={rows};doImpPreview()}
 function doImpPreview(){const rows=(DIMP&&DIMP.rows)||[],prev=document.getElementById("doImpPrev");if(!prev)return;
   const exist=new Set(S.d.delivery_orders.filter(d=>d.company===S.company).map(d=>String(d.do_no).trim()));
@@ -803,7 +814,7 @@ function doImpPreview(){const rows=(DIMP&&DIMP.rows)||[],prev=document.getElemen
   const okc=()=>rows.filter(r=>{const dn=String(r.do_no||"").trim();return dn&&!exist.has(dn)}).length;
   const inp=(i,k,v,w)=>`<input data-i="${i}" data-k="${k}" value="${esc(v||"")}" style="width:${w};max-width:100%;padding:4px 6px;border:1px solid var(--line,#ccc);border-radius:6px;background:var(--bg,#fff);color:inherit;font-size:12px">`;
   const cutC=s=>`<span style="display:inline-block;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom">${s}</span>`;
-  const trs=rows.map((r,i)=>`<tr data-row="${i}"><td>${inp(i,"do_no",r.do_no,"66px")}</td><td>${inp(i,"date",r.date,"92px")}</td><td title="${r.customer_id?esc(custName(r.customer_id)):esc(r.custRaw||"")}">${r.customer_id?cutC(esc(custName(r.customer_id))):`<span class="mute">${cutC(esc(r.custRaw||"—"))}</span>`}</td><td>${esc(r.plate)}</td><td>${esc(r.service)}</td><td style="white-space:nowrap">${esc(r.tfrom)}${r.tto?"-"+esc(r.tto):""}</td><td class="st">${stat(r)}</td></tr>`).join("");
+  const trs=rows.map((r,i)=>`<tr data-row="${i}"><td>${inp(i,"do_no",r.do_no,"66px")}</td><td>${inp(i,"date",r.date,"92px")}</td><td title="${r.customer_id?esc(custName(r.customer_id)):esc(r.custRaw||"")}">${r.customer_id?cutC(esc(custName(r.customer_id))):`<span class="mute">${cutC(esc(r.custRaw||"—"))}</span>`}${r.project?`<span class="mute" style="font-size:11px"> · ${esc(r.project)}</span>`:""}</td><td>${esc(r.plate)}</td><td>${esc(r.service)}</td><td style="white-space:nowrap">${esc(r.tfrom)}${r.tto?"-"+esc(r.tto):""}</td><td class="st">${stat(r)}</td></tr>`).join("");
   prev.innerHTML=`<p class="mute" style="margin:.4em 0" id="doImpCount"></p>
     <div style="border:1px solid var(--line,#ccc);border-radius:8px;overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th>DO</th><th>日期</th><th>客户</th><th>车</th><th>Service</th><th>时间</th><th></th></tr></thead><tbody>${trs}</tbody></table></div>`;
   const upd=()=>{const c=okc(),cnt=document.getElementById("doImpCount");if(cnt)cnt.textContent=L(`${rows.length} 行，可导入 ${c} 张（号码空的自己填；重复会跳过；客户? 导入后自己选）`,`${rows.length} rows, ${c} importable — type missing DO nos`);const gb=document.getElementById("doImpGoBtn");if(gb)gb.disabled=c===0};
@@ -812,7 +823,7 @@ function doImpPreview(){const rows=(DIMP&&DIMP.rows)||[],prev=document.getElemen
     else if(k==="date"){rows[i].date=dateIn2(el.value)||el.value.trim()}
     const td=prev.querySelector(`tr[data-row="${i}"] .st`);if(td)td.innerHTML=stat(rows[i]);upd()};
   upd()}
-function impRow(g){const row={company:S.company,do_date:g.do_date,customer_id:g.customer_id||null,project:null,service:g.service,shift:g.shift,plate:g.plate||null,
+function impRow(g){const row={company:S.company,do_date:g.do_date,customer_id:g.customer_id||null,project:g.project||null,service:g.service,shift:g.shift,plate:g.plate||null,
     do_no:String(g.do_no).trim(),customer_po:null,start_time:g.start_time||null,end_time:g.end_time||null,from_loc:g.from_loc||null,to_loc:g.to_loc||null,
     description:g.description||null,actual_hours:g.actual_hours,billable_hours:g.billable_hours,hours_overridden:!!g.hours_overridden,rate:g.rate,surcharge:Number(g.surcharge)||0,amount:g.amount,remark:null};
   if(cSvc(g.service))Object.assign(row,{units:Number(g.units)>0?Number(g.units):1,end_date:svcKind(svcDef(g.service))==="rent"?(g.end_date||g.do_date):null,start_time:null,end_time:null,shift:null});
@@ -824,7 +835,7 @@ async function doImpGo(){if(!DIMP||!DIMP.rows.length)return;const btn=document.g
   try{const{data}=await sb.from("delivery_orders").select("do_no").eq("company",co).in("do_no",nos);(data||[]).forEach(x=>exist.add(String(x.do_no).trim()))}catch(e){}
   const ins=[],skip=[];
   for(const r of rows){const dn=String(r.do_no).trim();if(exist.has(dn)){skip.push(dn);continue}
-    const g=blankDO();Object.assign(g,{do_date:r.date||today(),customer_id:r.customer_id||"",service:r.service,plate:r.plate||"",do_no:dn,start_time:r.tfrom||"",end_time:r.tto||"",from_loc:r.from||"",to_loc:r.to||"",description:r.desc||""});
+    const g=blankDO();Object.assign(g,{do_date:r.date||today(),customer_id:r.customer_id||"",project:r.project||"",service:r.service,plate:r.plate||"",do_no:dn,start_time:r.tfrom||"",end_time:r.tto||"",from_loc:r.from||"",to_loc:r.to||"",description:r.desc||""});
     try{recompute(g)}catch(e){}ins.push(impRow(g));exist.add(dn)}
   if(!ins.length){document.getElementById("doImpPrev").innerHTML=`<span class="tag warn">${L("没有可导入的（都重复或没号）","Nothing to import")}</span>`;if(btn)btn.disabled=false;return}
   let ok=0,err="";for(let i=0;i<ins.length;i+=100){const{error}=await sb.from("delivery_orders").insert(ins.slice(i,i+100));if(error){err=error.message;break}ok+=Math.min(100,ins.length-i)}
