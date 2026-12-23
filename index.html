@@ -362,7 +362,7 @@ html,body{-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adj
 <div id="toast"></div>
 <script>
 /* ================= 设定 ================= */
-const APP_VER="2026-12-14d";
+const APP_VER="2026-12-23a";
 const SUPABASE_URL="https://pbxywtiisudjeudhudyl.supabase.co";
 const SUPABASE_KEY="sb_publishable_GFZ4RGuXk5VCaVw8npVVSg_KF6frnpv";
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -5629,6 +5629,7 @@ async function doPreview(id,k,all){const inv=invById(id);
     let body;if(P.all){const parts=[];for(const x of it)parts.push(`<div style="margin:0 0 14px"><div style="margin:0 0 4px">${cap(x)}</div>${await view(x,false)}</div>`);body=parts.join("")}
     else{const x=it[P.k];body=`<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><button class="btn sec sm" ${P.k?"":"disabled"} onclick="doPreview('${id}',${P.k-1})">‹ ${L("上一张","Prev")}</button>
         <span style="flex:1;text-align:center">${cap(x)} <span class="mute">（${P.k+1} / ${it.length}）</span></span><button class="btn sec sm" ${P.k<it.length-1?"":"disabled"} onclick="doPreview('${id}',${P.k+1})">${L("下一张","Next")} ›</button></div>${await view(x,true)}
+        <div class="attadd" style="margin-top:8px"><label class="btn sm file">📷 ${L("拍这张 DO","Photo")}<input type="file" hidden accept="image/*" capture="environment" onchange="doPvPhoto(this)"></label><label class="btn sec sm file">📎 ${L("选照片 / PDF","Upload")}<input type="file" hidden accept="image/*,application/pdf" multiple onchange="doPvPhoto(this)"></label></div>
         <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:8px">${it.map((y,j)=>`<button class="btn sm ${j===P.k?"":"sec"}" onclick="doPreview('${id}',${j})">${esc(y.d.do_no||"?")}${y.a?"":" ⚠"}</button>`).join("")}</div>`}
     pvOv(`<div class="pvhead"><h3 style="margin:0">👁 DO · ${esc(inv.invoice_no)}</h3>${nav}<span style="flex:1"></span>
       <button class="btn sm ${P.all?"sec":""}" onclick="doPreview('${id}',null,false)">${L("一张一张","One by one")}</button><button class="btn sm ${P.all?"":"sec"}" onclick="doPreview('${id}',null,true)">${L("全部","All")}</button>
@@ -5645,6 +5646,15 @@ async function doOneDl(id){const P=DOPV;if(!P||P.id!==id)return;const x=P.items[
     if(img.length)save(await scanPdf(img.map(z=>z.b),base),`${base}${pdfs.length?"_photo":""}.pdf`);
     pdfs.forEach((z,i)=>save(z.b,`${base}${pdfs.length>1||img.length?"_"+(i+1):""}.pdf`));
     toast(L(`已下载 DO ${d.do_no||""}`,`DO ${d.do_no||""} downloaded`))}catch(e){toast(e.message||String(e))}}
+/* 在发票 DO 照片画面，直接给正在看的这张 DO 拍照 / 上传 */
+async function doPvPhoto(input){const files=[...input.files];input.value="";if(!files.length||!DOPV)return;
+  const x=DOPV.items[DOPV.k],d=x.d,no=String(d.do_no||"").trim();
+  const tag=`DO ${no} · ${custName(d.customer_id)||"—"} · ${dmy(d.do_date)}${d.plate?" · "+d.plate:""}`;
+  try{toast(L("处理照片中…","Processing…"));const raw=[];for(const file of files)for(const b of await toJpegs(file,6))raw.push(b);
+    let n=0,ok=0;for(const b of raw){n++;const c=await cropImage(b,tag+(raw.length>1?` (${n}/${raw.length})`:""),no);if(c){await storeJpeg("do",d.id,"DO",c,`DO-${no||d.id}${raw.length>1?"-"+n:""}.jpg`);ok++}}
+    if(!ok)return;toast(L(`已上传 ${ok} 张到 DO ${no}`,`Uploaded ${ok} to DO ${no}`));
+    const id=DOPV.id,did=d.id;DOPV=null;await doPreview(id);const k=DOPV.items.findIndex(y=>y.d.id===did);if(k>=0)await doPreview(id,k)}
+  catch(e){toast(e.message||String(e))}}
 let CPV=null;
 async function custPreview(id){const inv=invById(id);
   pvOv(`<div class="pvhead"><h3 style="margin:0">👁 ${L("寄客户版本","Customer copy")} · ${esc(inv.invoice_no)}</h3><span style="flex:1"></span><button class="btn sec sm" data-a="x">✕</button></div><p class="mute">${L("正在合成，DO 多的话要等一下…","Building, please wait…")}</p>`);
