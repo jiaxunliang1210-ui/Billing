@@ -362,7 +362,7 @@ html,body{-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adj
 <div id="toast"></div>
 <script>
 /* ================= 设定 ================= */
-const APP_VER="2026-12-23a";
+const APP_VER="2026-12-28a";
 const SUPABASE_URL="https://pbxywtiisudjeudhudyl.supabase.co";
 const SUPABASE_KEY="sb_publishable_GFZ4RGuXk5VCaVw8npVVSg_KF6frnpv";
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -2540,7 +2540,7 @@ function invFormView(f){
   <div oninput="invIn(event.target)" onchange="invIn(event.target,true)">
   <h3>1. ${L("选客户和期间，带出未开单 DO","Pick customer and period to load unbilled DOs")}</h3>
   <div class="grid">${isL3()?`<label class="f">${L("类型","Type")}<select data-k="kind">${optList([["",L("运输（DO）","Transport (DOs)")],["machine",L("Excavator / 机械月租","Excavator / machinery")]],f.kind||"")}</select></label>`:""}<label class="f">${L("客户","Customer")} *<select data-k="customer_id">${custOpts(f.customer_id)}</select></label>
-    ${isL3()?`<label class="f">Project${projRequired(f.customer_id)?" *":""}<select data-k="project">${projOpts(f.project,f.customer_id)}</select></label>`:""}<label class="f" ${isL3()?'style="display:none"':""}>Project<input data-k="project" list="projList2" value="${esc(f.project)}"><datalist id="projList2">${projects.map(p=>`<option value="${esc(p)}">`).join("")}</datalist></label>
+    ${isL3()?`<label class="f">Project${projRequired(f.customer_id)?" *":""}<select data-k="project">${projOpts(f.project,f.customer_id)}</select></label>`:""}<label class="f" ${isL3()?'style="display:none"':""}>Project<select data-k="project"><option value="">${L("（全部 Project）","(all projects)")}</option>${[...new Set([...S.d.delivery_orders,...S.d.invoices].filter(d=>d.company===S.company).map(d=>d.project).filter(Boolean))].sort().map(p=>`<option value="${esc(p)}" ${f.project===p?"selected":""}>${esc(p)}</option>`).join("")}</select></label>
     <label class="f">${L("期间从","Period from")}<input type="date" data-k="period_from" value="${f.period_from||""}"></label>
     <label class="f">${L("到","to")}<input type="date" data-k="period_to" value="${f.period_to||""}"></label></div>
   <div class="actions"><button class="btn sec" onclick="loadUnbilled()">${isL3()&&f.kind==="machine"?L("载入这个 Project 的 Excavator","Load excavator rentals"):L("载入未开单 DO","Load unbilled DOs")}</button>
