@@ -362,7 +362,7 @@ html,body{-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adj
 <div id="toast"></div>
 <script>
 /* ================= 设定 ================= */
-const APP_VER="2026-12-28b";
+const APP_VER="2026-12-28c";
 const SUPABASE_URL="https://pbxywtiisudjeudhudyl.supabase.co";
 const SUPABASE_KEY="sb_publishable_GFZ4RGuXk5VCaVw8npVVSg_KF6frnpv";
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -659,7 +659,7 @@ function doView(){
     ${fld("do_date",L("日期","Date"),f.do_date,"date")}
     <label class="f">${L("客户","Customer")}<select name="customer_id">${custOpts(f.customer_id)}</select></label>
     ${isL3()?`<label class="f">Project${projRequired(f.customer_id)?" *":""}<select name="project">${projOpts(f.project,f.customer_id)}</select></label>`
-      :`<label class="f">Project<input name="project" list="projList" value="${esc(f.project)}"><datalist id="projList">${[...new Set([...projects,...S.d.projects.map(p=>p.code)])].map(p=>`<option value="${esc(p)}">`).join("")}</datalist></label>`}
+      :`<label class="f">Project<select name="project"><option value="">${L("（无）","(none)")}</option>${[...new Set([...S.d.projects.filter(p=>!p.company||p.company===S.company).map(p=>p.code),...projects,f.project].filter(Boolean))].sort().map(p=>`<option value="${esc(p)}" ${f.project===p?"selected":""}>${esc(p)}</option>`).join("")}</select></label>`}
     <label class="f">Service<select name="service">${optList(svcNames().map(s=>[s,s]),f.service)}</select></label>
     <label class="f">${L("车牌","Vehicle No")}<input name="plate" list="plateList" value="${esc(f.plate)}"><datalist id="plateList">${S.d.vehicles.map(v=>`<option value="${esc(v.plate)}">`).join("")}</datalist></label>
     ${isL3()?`<label class="f">${L("司机","Driver")}<input name="driver" list="drvList" value="${esc(f.driver||"")}"><datalist id="drvList">${S.d.drivers.map(d=>`<option value="${esc(d.name)}">`).join("")}</datalist></label>`:""}
