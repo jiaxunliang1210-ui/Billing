@@ -362,7 +362,7 @@ html,body{-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adj
 <div id="toast"></div>
 <script>
 /* ================= 设定 ================= */
-const APP_VER="2026-12-29a";
+const APP_VER="2026-12-29b";
 const SUPABASE_URL="https://pbxywtiisudjeudhudyl.supabase.co";
 const SUPABASE_KEY="sb_publishable_GFZ4RGuXk5VCaVw8npVVSg_KF6frnpv";
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -2617,6 +2617,7 @@ async function loadUnbilled(){const f=S.modal.f;if(!f.customer_id)return toast(L
   f._loadingDos=true;render();try{const data=await fetchAll(()=>{let q=sb.from("delivery_orders").select("*").eq("company",S.company).eq("customer_id",f.customer_id).is("invoice_id",null);
       if(f.period_from)q=q.gte("do_date",f.period_from);if(f.period_to)q=q.lte("do_date",f.period_to);if(f.project)q=q.eq("project",f.project);return q.order("do_date").order("start_time")});
     const have=new Set(f.dos.map(d=>d.id));for(const d of data)if(!have.has(d.id)){f.dos.push(d);f.sel.add(d.id)}
+    if(f.project)f.dos=f.dos.filter(d=>{if((d.project||"")===f.project)return true;f.sel.delete(d.id);return false});
     f.dos.sort((a,b)=>a.do_date.localeCompare(b.do_date)||(a.start_time||"").localeCompare(b.start_time||""));
     f._loadingDos=false;if(!data.length)toast(L("没有找到未开单的 DO","No unbilled DOs found"));render()}catch(e){f._loadingDos=false;render();toast(e.message)}}
 async function buildLines(f0,opt){opt=opt||{};const f=f0||S.modal.f;f._fail=null;const R=()=>{if(!opt.quiet)render()},T=m=>{if(opt.quiet)f._fail=m;else toast(m)};
