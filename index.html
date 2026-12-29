@@ -362,7 +362,7 @@ html,body{-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adj
 <div id="toast"></div>
 <script>
 /* ================= 设定 ================= */
-const APP_VER="2026-12-28c";
+const APP_VER="2026-12-29a";
 const SUPABASE_URL="https://pbxywtiisudjeudhudyl.supabase.co";
 const SUPABASE_KEY="sb_publishable_GFZ4RGuXk5VCaVw8npVVSg_KF6frnpv";
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -1078,7 +1078,7 @@ const rateFor=(r,night)=>r?Number(night&&r.price_night!=null?r.price_night:r.pri
 /* 17:00 前开工 = 白天价；17:00 或以后 = 晚上价（所有车） */
 const isNightStart=t=>!!t&&mins(String(t).slice(0,5))>=17*60;
 /* Lifting Supervisor 跟开工时间对不上 → 要确认 */
-function supWarn(d){if(d.service!=="Lorry Crane"||!d.start_time||d.record_only)return"";const night=isNightStart(d.start_time),sup=d.lifting_sup!==false,dr=drvOf(d.driver),t=tShort(d.start_time);
+function supWarn(d){if(d.service!=="Lorry Crane"||!d.start_time||d.record_only)return"";const night=isNightStart(d.start_time),sup=d.lifting_sup===true||(d.lifting_sup==null&&!night),dr=drvOf(d.driver),t=tShort(d.start_time);
   if(dr?.usual_sup&&night)return L(`${dr.name} 的单 ${t} 开工，算晚上价，请确认有没有 Lifting Supervisor`,`${dr.name} started ${t} — night rate; check lifting supervisor`);
   if(night&&sup)return L(`${t} 开工（晚上价）却勾了 Lifting Supervisor，请确认`,`Night start ${t} but supervisor ticked`);
   if(!night&&!sup)return L(`${t} 开工（白天价）却没勾 Lifting Supervisor，请确认`,`Day start ${t} without supervisor`);
